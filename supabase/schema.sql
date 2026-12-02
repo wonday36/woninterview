@@ -375,3 +375,16 @@ drop trigger if exists on_auth_user_created_settings on auth.users;
 create trigger on_auth_user_created_settings
 after insert on auth.users
 for each row execute function public.handle_new_user_settings();
+
+-- ------------------------------------------------------------
+-- API 역할(authenticated) 테이블 권한
+-- ------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+
+grant select, insert, update, delete on table public.user_settings to authenticated;
+grant select, insert, update, delete on table public.practice_records to authenticated;
+grant select, insert, update, delete on table public.questions to authenticated;
+grant select, insert, update, delete on table public.answer_templates to authenticated;
+grant select, insert, update, delete on table public.voice_notes to authenticated;
+grant select, insert, update, delete on table public.random_order_draws to authenticated;
+grant select, insert, update, delete on table public.user_app_data to authenticated;

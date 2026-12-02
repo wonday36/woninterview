@@ -34,9 +34,10 @@ const state = {
     selectedDate: "",
   },
   drawnQuestion: null,
+  drawVoiceRecorder: null,
+  drawVoiceDurationMs: 0,
   selectedTemplate: null,
-  voiceRecorder: null,
-  voiceDurationMs: 0,
+  timerPanelCollapsed: false,
   intervalId: null,
 };
 
@@ -49,10 +50,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
   const ids = [
-    "navMenu", "todayChip",
-    "dashboardHighlights",
+    "navMenu", "todayChip", "brandHomeBtn",
     "orderToggleBtn", "orderCloseBtn", "orderDrawPanel",
     "participantCount", "participantInputs", "drawOrderBtn", "redrawOrderBtn", "orderMessage", "orderResults",
+    "dashboardTimerGrid", "timerExpandPanelBtn",
     "timerPreset", "timerStage1Select", "timerStage2Select", "continuousMode", "timerStartBtn", "timerPauseResumeBtn",
     "timerResetBtn", "timerNextBtn", "timerMessage", "timerPresetLabel", "timerStageLabel",
     "timerDisplay", "timerStatus",
@@ -61,18 +62,18 @@ function cacheElements() {
     "practiceFormMessage", "practiceFilterYear", "practiceFilterType", "practiceList",
     "questionForm", "questionId", "questionYear", "questionType", "questionProblemType", "questionTitle",
     "questionPrompt", "questionMemo", "questionResetBtn", "questionFormMessage",
-    "drawFilterYear", "drawFilterType", "drawQuestionBtn", "sendDrawnToPracticeBtn", "sendDrawnToAiBtn",
-    "drawQuestionMessage", "drawnQuestionResult", "questionFilterYear", "questionFilterType", "questionList",
+    "drawFilterType", "drawQuestionBtn", "sendDrawnToPracticeBtn",
+    "drawQuestionMessage", "drawnQuestionResult",
+    "drawVoiceElapsed", "drawVoiceStatusText",
+    "drawAnswerStartBtn", "drawAnswerStopBtn", "drawVoiceTranscribeBtn", "drawAnswerResetBtn",
+    "drawVoiceLiveStt", "drawVoicePlayback", "drawVoiceMessage", "drawVoiceTranscript",
+    "questionFilterYear", "questionFilterType", "questionList",
     "templateForm", "templateId", "templateTitle", "templateCategory", "templateExamType", "templateTags",
     "templateContent", "templateMemo", "templateResetBtn", "templateFormMessage",
     "sendTemplateToAiBtn", "copyTemplateBtn", "templateActionMessage", "selectedTemplatePreview",
     "templateFilterCategory", "templateFilterExamType", "templateList",
-    "voiceExamType", "voiceTitle", "voiceTimerDisplay", "voiceStatusText", "voiceStartBtn", "voiceStopBtn",
-    "voiceTranscribeBtn", "voiceResetBtn", "voiceMessage", "voiceLiveStt", "voicePlayback",
-    "voiceTranscript", "sendVoiceToAiBtn", "saveVoiceAsTemplateBtn", "saveVoiceNoteBtn",
-    "voiceActionMessage", "voiceNoteList",
-    "prevMonthBtn", "nextMonthBtn", "calendarTitle", "calendarGrid", "selectedDateSummary", "calendarLinkedRecords",
-    "backupBtn", "restoreInput",
+    "prevMonthBtn", "nextMonthBtn", "calendarTitle", "calendarGrid",
+    "calendarDateModal", "closeCalendarDateModalBtn", "calendarDateModalTitle", "calendarLinkedRecords",
     "authStatusText", "authForm", "authEmail", "authPassword",
     "authShowLoginBtn", "authShowSignUpBtn", "authSubmitBtn", "authCancelBtn", "authTriggerRow", "authGuestPanel",
     "authVerifyNotice", "authVerifyText", "authSignedInActions", "authUserEmail", "authUserMeta",
@@ -86,6 +87,16 @@ function cacheElements() {
   });
 }
 
+function mergeBuiltinQuestions({ persist = true } = {}) {
+  if (!window.QuestionSeed) return 0;
+  const { questionBank, added, updated } = window.QuestionSeed.mergeSeedQuestions(state.app.questionBank || []);
+  state.app.questionBank = questionBank;
+  if ((added > 0 || updated > 0) && persist) {
+    saveAppState({ syncCloud: Boolean(window.SupabaseSync?.isReady?.()) });
+  }
+  return added + (updated || 0);
+}
+
 function initializeApp() {
   setTodayChip();
   setDefaultDates();
@@ -94,13 +105,13 @@ function initializeApp() {
   bindTimer();
   bindPractice();
   bindQuestionBank();
+  bindDrawPractice();
   bindAnswerTemplates();
-  bindVoiceRecorder();
   bindCalendar();
-  bindBackupRestore();
   bindCloudAuth();
   syncTimerControlsFromPreset();
   renderParticipantInputs();
+  mergeBuiltinQuestions({ persist: true });
   renderAll();
   startTimerTicker();
   initializeCloudSync();
@@ -160,22 +171,22 @@ function bindQuestionBank() {
 
   els.drawQuestionBtn.addEventListener("click", () => {
     const drawn = window.QuestionBank.pickRandomQuestion(state.app.questionBank, {
-      year: els.drawFilterYear.value,
       type: els.drawFilterType.value,
     });
 
     state.drawnQuestion = drawn;
     window.QuestionBank.renderDrawnQuestion(els.drawnQuestionResult, drawn);
+    resetDrawPracticeSession({ keepQuestion: true, quiet: true });
 
     if (!drawn) {
       showMessage(els.drawQuestionMessage, "조건에 맞는 문제가 없습니다.", "error");
       return;
     }
 
-    showMessage(els.drawQuestionMessage, "문제가 무작위로 출제되었습니다.", "success");
+    showMessage(els.drawQuestionMessage, "문제가 출제되었습니다. 답변 시작을 눌러 연습하세요.", "success");
   });
 
-  els.sendDrawnToPracticeBtn.addEventListener("click", () => {
+  els.sendDrawnToPracticeBtn?.addEventListener("click", () => {
     if (!state.drawnQuestion) {
       showMessage(els.drawQuestionMessage, "먼저 랜덤 출제를 진행해주세요.", "error");
       return;
@@ -185,16 +196,114 @@ function bindQuestionBank() {
     document.querySelector('[data-section="records"]').click();
     showMessage(els.drawQuestionMessage, "연습 기록 입력폼으로 문제를 옮겼습니다.", "success");
   });
+}
 
-  els.sendDrawnToAiBtn.addEventListener("click", () => {
+async function resetDrawPracticeSession({ keepQuestion = false, quiet = false } = {}) {
+  try {
+    state.drawVoiceRecorder?.reset?.();
+  } catch (error) {
+    // ignore
+  }
+  state.drawVoiceDurationMs = 0;
+  if (els.drawVoiceElapsed) els.drawVoiceElapsed.textContent = "00:00";
+  if (els.drawVoiceStatusText) els.drawVoiceStatusText.textContent = "녹음 대기";
+  if (els.drawVoiceTranscript) els.drawVoiceTranscript.value = "";
+  if (els.drawVoicePlayback) {
+    els.drawVoicePlayback.removeAttribute("src");
+    els.drawVoicePlayback.load();
+  }
+  if (!keepQuestion) {
+    state.drawnQuestion = null;
+    window.QuestionBank?.renderDrawnQuestion(els.drawnQuestionResult, null);
+  }
+  if (!quiet) showMessage(els.drawVoiceMessage, "답변 연습 상태를 초기화했습니다.", "success");
+}
+
+function bindDrawPractice() {
+  if (!window.VoiceRecorder || !els.drawAnswerStartBtn) return;
+
+  state.drawVoiceRecorder = window.VoiceRecorder.createRecorderController({
+    onStatus: (status) => {
+      const labels = {
+        idle: "녹음 대기",
+        recording: "녹음 중",
+        stopped: "녹음 완료",
+      };
+      if (els.drawVoiceStatusText) els.drawVoiceStatusText.textContent = labels[status] || "녹음 대기";
+    },
+    onTimer: (ms) => {
+      state.drawVoiceDurationMs = ms;
+      if (els.drawVoiceElapsed) {
+        els.drawVoiceElapsed.textContent = window.VoiceRecorder.formatDuration(ms);
+      }
+    },
+    onLiveTranscript: (text, warning) => {
+      if (warning) showMessage(els.drawVoiceMessage, warning, "error");
+      if (text && els.drawVoiceTranscript) els.drawVoiceTranscript.value = text;
+    },
+  });
+
+  els.drawAnswerStartBtn.addEventListener("click", async () => {
     if (!state.drawnQuestion) {
-      showMessage(els.drawQuestionMessage, "먼저 랜덤 출제를 진행해주세요.", "error");
+      showMessage(els.drawQuestionMessage, "먼저 랜덤 출제를 해주세요.", "error");
       return;
     }
 
-    fillAiFromQuestion(state.drawnQuestion);
-    document.querySelector('[data-section="ai-feedback"]').click();
-    showMessage(els.drawQuestionMessage, "AI 첨삭 화면으로 질문을 옮겼습니다.", "success");
+    try {
+      showMessage(els.drawVoiceMessage, "마이크 권한을 확인합니다...", "");
+      await state.drawVoiceRecorder.start({ liveStt: Boolean(els.drawVoiceLiveStt?.checked) });
+      if (els.drawVoicePlayback) {
+        els.drawVoicePlayback.removeAttribute("src");
+        els.drawVoicePlayback.load();
+      }
+      showMessage(els.drawVoiceMessage, "답변 녹음을 시작했습니다.", "success");
+    } catch (error) {
+      showMessage(els.drawVoiceMessage, error.message || "답변을 시작할 수 없습니다.", "error");
+    }
+  });
+
+  els.drawAnswerStopBtn.addEventListener("click", () => {
+    state.drawVoiceRecorder?.stop();
+    window.setTimeout(() => {
+      const audio = state.drawVoiceRecorder?.getAudio?.();
+      if (audio?.url && els.drawVoicePlayback) {
+        els.drawVoicePlayback.src = audio.url;
+      }
+    }, 120);
+    showMessage(els.drawVoiceMessage, "답변을 중지했습니다. 텍스트 변환을 실행할 수 있습니다.", "success");
+  });
+
+  els.drawVoiceTranscribeBtn.addEventListener("click", async () => {
+    try {
+      const payload = await state.drawVoiceRecorder.toBase64Payload();
+      els.drawVoiceTranscribeBtn.disabled = true;
+      els.drawVoiceTranscribeBtn.textContent = "변환 중...";
+      showMessage(els.drawVoiceMessage, "음성을 텍스트로 변환하고 있습니다...", "");
+
+      const response = await fetch("/api/ai/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mimeType: payload.mimeType,
+          audioBase64: payload.base64,
+          language: "ko",
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "음성 변환에 실패했습니다.");
+
+      if (els.drawVoiceTranscript) els.drawVoiceTranscript.value = data.transcript;
+      showMessage(els.drawVoiceMessage, "텍스트 변환이 완료되었습니다.", "success");
+    } catch (error) {
+      showMessage(els.drawVoiceMessage, error.message || "음성 변환에 실패했습니다.", "error");
+    } finally {
+      els.drawVoiceTranscribeBtn.disabled = false;
+      els.drawVoiceTranscribeBtn.textContent = "텍스트 변환";
+    }
+  });
+
+  els.drawAnswerResetBtn.addEventListener("click", () => {
+    resetDrawPracticeSession({ keepQuestion: true });
   });
 }
 
@@ -330,168 +439,6 @@ function renderAnswerTemplates() {
   window.AnswerTemplates.renderTemplatePreview(els.selectedTemplatePreview, state.selectedTemplate);
 }
 
-function bindVoiceRecorder() {
-  if (!window.VoiceRecorder || !els.voiceStartBtn) return;
-
-  state.voiceRecorder = window.VoiceRecorder.createRecorderController({
-    onStatus: (status, message) => {
-      const labels = {
-        idle: "대기 중",
-        recording: "녹음 중",
-        stopped: "녹음 완료",
-      };
-      els.voiceStatusText.textContent = labels[status] || message || "대기 중";
-      if (message) showMessage(els.voiceMessage, message, status === "recording" ? "" : "success");
-    },
-    onTimer: (ms) => {
-      state.voiceDurationMs = ms;
-      els.voiceTimerDisplay.textContent = window.VoiceRecorder.formatDuration(ms);
-    },
-    onLiveTranscript: (text, warning) => {
-      if (warning) showMessage(els.voiceMessage, warning, "error");
-      if (text) els.voiceTranscript.value = text;
-    },
-  });
-
-  els.voiceStartBtn.addEventListener("click", async () => {
-    try {
-      showMessage(els.voiceMessage, "마이크 권한을 확인합니다...", "");
-      await state.voiceRecorder.start({ liveStt: Boolean(els.voiceLiveStt.checked) });
-      els.voicePlayback.removeAttribute("src");
-      els.voicePlayback.load();
-    } catch (error) {
-      showMessage(els.voiceMessage, error.message || "녹음을 시작할 수 없습니다.", "error");
-    }
-  });
-
-  els.voiceStopBtn.addEventListener("click", () => {
-    state.voiceRecorder.stop();
-    window.setTimeout(() => {
-      const audio = state.voiceRecorder.getAudio();
-      if (audio.url) {
-        els.voicePlayback.src = audio.url;
-      }
-    }, 120);
-  });
-
-  els.voiceResetBtn.addEventListener("click", () => {
-    state.voiceRecorder.reset();
-    els.voiceTranscript.value = "";
-    els.voicePlayback.removeAttribute("src");
-    els.voicePlayback.load();
-    showMessage(els.voiceMessage, "녹음 상태를 초기화했습니다.", "success");
-    showMessage(els.voiceActionMessage, "", "");
-  });
-
-  els.voiceTranscribeBtn.addEventListener("click", async () => {
-    try {
-      const payload = await state.voiceRecorder.toBase64Payload();
-      els.voiceTranscribeBtn.disabled = true;
-      els.voiceTranscribeBtn.textContent = "변환 중...";
-      showMessage(els.voiceMessage, "Gemini가 음성을 텍스트로 변환하고 있습니다...", "");
-
-      const response = await fetch("/api/ai/transcribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mimeType: payload.mimeType,
-          audioBase64: payload.base64,
-          language: "ko",
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "음성 변환에 실패했습니다.");
-
-      els.voiceTranscript.value = data.transcript;
-      showMessage(els.voiceMessage, "텍스트 변환이 완료되었습니다.", "success");
-    } catch (error) {
-      showMessage(els.voiceMessage, error.message || "음성 변환에 실패했습니다.", "error");
-    } finally {
-      els.voiceTranscribeBtn.disabled = false;
-      els.voiceTranscribeBtn.textContent = "텍스트 변환";
-    }
-  });
-
-  els.sendVoiceToAiBtn.addEventListener("click", () => {
-    const transcript = els.voiceTranscript.value.trim();
-    if (!transcript) {
-      showMessage(els.voiceActionMessage, "먼저 변환된 텍스트가 필요합니다.", "error");
-      return;
-    }
-
-    if (els.aiExamType) els.aiExamType.value = els.voiceExamType.value || "심층면접";
-    if (els.aiQuestion) {
-      els.aiQuestion.value = els.voiceTitle.value.trim() || "음성으로 연습한 면접 답변";
-    }
-    if (els.aiAnswer) els.aiAnswer.value = transcript;
-    document.querySelector('[data-section="ai-feedback"]').click();
-    showMessage(els.voiceActionMessage, "AI 첨삭 화면으로 옮겼습니다.", "success");
-  });
-
-  els.saveVoiceAsTemplateBtn.addEventListener("click", () => {
-    const transcript = els.voiceTranscript.value.trim();
-    if (!transcript) {
-      showMessage(els.voiceActionMessage, "먼저 변환된 텍스트가 필요합니다.", "error");
-      return;
-    }
-
-    els.templateId.value = "";
-    els.templateTitle.value = els.voiceTitle.value.trim() || "음성 연습 답변";
-    els.templateCategory.value = "기타";
-    els.templateExamType.value = els.voiceExamType.value || "공통";
-    els.templateTags.value = "음성연습";
-    els.templateContent.value = transcript;
-    els.templateMemo.value = "음성 녹음에서 변환된 답변";
-    document.querySelector('[data-section="answer-templates"]').click();
-    showMessage(els.voiceActionMessage, "답변 템플릿 입력폼으로 옮겼습니다.", "success");
-  });
-
-  els.saveVoiceNoteBtn.addEventListener("click", async () => {
-    const transcript = els.voiceTranscript.value.trim();
-    if (!transcript) {
-      showMessage(els.voiceActionMessage, "저장할 텍스트가 없습니다.", "error");
-      return;
-    }
-
-    const note = window.VoiceRecorder.normalizeVoiceNote({
-      id: generateId("voice"),
-      title: els.voiceTitle.value.trim() || `음성 메모 ${new Date().toLocaleString("ko-KR")}`,
-      examType: els.voiceExamType.value || "심층면접",
-      transcript,
-      durationMs: state.voiceDurationMs || state.voiceRecorder.getAudio().durationMs || 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-
-    state.app.voiceNotes = state.app.voiceNotes || [];
-    upsertRecord(state.app.voiceNotes, note);
-    saveAppState({ syncCloud: false });
-    renderVoiceNotes();
-
-    await persistEntityToCloud({
-      lockKey: `voice:${note.id}`,
-      entity: "voice",
-      record: note,
-      messageEl: els.voiceActionMessage,
-      button: els.saveVoiceNoteBtn,
-      localSuccessMessage: "음성 메모를 저장했습니다",
-    });
-  });
-}
-
-function renderVoiceNotes() {
-  if (!window.VoiceRecorder || !els.voiceNoteList) return;
-
-  const notes = [...(state.app.voiceNotes || [])]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-  window.VoiceRecorder.renderVoiceNoteList(
-    els.voiceNoteList,
-    notes,
-    "저장된 음성 메모가 없습니다. 녹음 후 텍스트를 저장해보세요."
-  );
-}
-
 function renderQuestionBank() {
   if (!window.QuestionBank || !els.questionList) return;
 
@@ -518,7 +465,9 @@ function getDefaultStudyGoals() {
 
 function normalizeQuestionBank(list) {
   if (!Array.isArray(list) || !window.QuestionBank) return [];
-  return list.map((item) => window.QuestionBank.normalizeQuestion(item)).filter((item) => item.id && item.title);
+  const normalized = list.map((item) => window.QuestionBank.normalizeQuestion(item)).filter((item) => item.id && item.title);
+  if (!window.QuestionSeed) return normalized;
+  return window.QuestionSeed.mergeSeedQuestions(normalized).questionBank;
 }
 
 function normalizeAnswerTemplates(list) {
@@ -807,12 +756,13 @@ async function loadUserCloudData({ quiet = false } = {}) {
     try {
       const remote = await window.SupabaseSync.pullCloudData();
       applyCloudSnapshot(remote.app_data || {}, remote.timer_data || {});
+      const seeded = mergeBuiltinQuestions({ persist: true });
 
-      if (remote.source === "snapshot" && !remote.empty) {
+      if ((remote.source === "snapshot" && !remote.empty) || seeded > 0) {
         try {
           await window.SupabaseSync.pushCloudData(state.app, state.timer);
         } catch (migrateError) {
-          console.warn("스냅샷 마이그레이션 실패:", migrateError);
+          console.warn("클라우드 반영 실패:", migrateError);
         }
       }
 
@@ -1124,17 +1074,28 @@ function setDefaultDates() {
   if (!state.calendar.selectedDate) state.calendar.selectedDate = today;
 }
 
+function showSection(sectionId, { activateNav = true } = {}) {
+  const section = document.getElementById(sectionId);
+  if (!section) return;
+
+  document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
+  document.querySelectorAll(".page-section").forEach((page) => page.classList.remove("active"));
+  section.classList.add("active");
+
+  if (activateNav) {
+    document.querySelector(`.nav-link[data-section="${sectionId}"]`)?.classList.add("active");
+  }
+}
+
 function bindNavigation() {
   els.navMenu.addEventListener("click", (event) => {
     const button = event.target.closest(".nav-link");
     if (!button) return;
-    const sectionId = button.dataset.section;
+    showSection(button.dataset.section);
+  });
 
-    document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
-    document.querySelectorAll(".page-section").forEach((section) => section.classList.remove("active"));
-
-    button.classList.add("active");
-    document.getElementById(sectionId).classList.add("active");
+  els.brandHomeBtn?.addEventListener("click", () => {
+    showSection("dashboard", { activateNav: false });
   });
 }
 
@@ -1254,6 +1215,10 @@ function bindTimer() {
   els.timerPauseResumeBtn.addEventListener("click", togglePauseResume);
   els.timerResetBtn.addEventListener("click", () => resetTimer(true));
   els.timerNextBtn.addEventListener("click", moveToNextStage);
+  els.timerExpandPanelBtn?.addEventListener("click", () => {
+    state.timerPanelCollapsed = !state.timerPanelCollapsed;
+    renderTimer();
+  });
   document.addEventListener("visibilitychange", renderTimer);
 }
 
@@ -1308,6 +1273,7 @@ function startTimer() {
   state.timer.targetEndTime = Date.now() + state.timer.remainingMs;
   state.timer.status = "running";
   state.timer.alertedForStage = null;
+  state.timerPanelCollapsed = true;
   saveTimerState();
   renderTimer();
 }
@@ -1338,6 +1304,7 @@ function resetTimer(showResetMessage) {
   state.timer.pausedAt = null;
   state.timer.alertedForStage = null;
   state.timer.remainingMs = Number(els.timerStage1Select.value) * 60 * 1000;
+  state.timerPanelCollapsed = false;
   saveTimerState();
   renderTimer();
   if (showResetMessage) {
@@ -1431,6 +1398,18 @@ function renderTimer() {
   };
 
   els.timerStatus.textContent = statusText[state.timer.status] || "대기 중";
+
+  if (els.dashboardTimerGrid) {
+    const timerActive = ["running", "paused", "ended"].includes(state.timer.status);
+    const collapsed = timerActive && state.timerPanelCollapsed;
+    els.dashboardTimerGrid.classList.toggle("is-timer-expanded", collapsed);
+    els.timerExpandPanelBtn?.classList.toggle("hidden", !timerActive);
+    if (els.timerExpandPanelBtn) {
+      els.timerExpandPanelBtn.textContent = collapsed ? "⤢" : "⤡";
+      els.timerExpandPanelBtn.setAttribute("aria-label", collapsed ? "설정 다시 펼치기" : "설정 접기");
+      els.timerExpandPanelBtn.title = collapsed ? "설정 다시 펼치기" : "설정 접기";
+    }
+  }
 
   if (els.timerPauseResumeBtn) {
     const isPaused = state.timer.status === "paused";
@@ -1557,6 +1536,18 @@ function renderPracticeList() {
   });
 }
 
+function openCalendarDateModal() {
+  if (!els.calendarDateModal) return;
+  els.calendarDateModal.classList.remove("hidden");
+  els.calendarDateModal.setAttribute("aria-hidden", "false");
+}
+
+function closeCalendarDateModal() {
+  if (!els.calendarDateModal) return;
+  els.calendarDateModal.classList.add("hidden");
+  els.calendarDateModal.setAttribute("aria-hidden", "true");
+}
+
 function bindCalendar() {
   els.prevMonthBtn.addEventListener("click", () => {
     state.calendar.current.setMonth(state.calendar.current.getMonth() - 1);
@@ -1573,10 +1564,27 @@ function bindCalendar() {
     if (!dateButton) return;
     state.calendar.selectedDate = dateButton.dataset.date;
     renderCalendar();
+    renderSelectedDateRecords();
+    openCalendarDateModal();
+  });
+
+  els.closeCalendarDateModalBtn?.addEventListener("click", closeCalendarDateModal);
+  els.calendarDateModal?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-date-modal]")) {
+      closeCalendarDateModal();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!els.calendarDateModal || els.calendarDateModal.classList.contains("hidden")) return;
+    closeCalendarDateModal();
   });
 }
 
 function renderCalendar() {
+  if (!els.calendarGrid || !els.calendarTitle) return;
+
   const year = state.calendar.current.getFullYear();
   const month = state.calendar.current.getMonth();
   els.calendarTitle.textContent = `${year}년 ${month + 1}월`;
@@ -1599,7 +1607,7 @@ function renderCalendar() {
   const startOffset = firstDay.getDay();
   const startDate = new Date(year, month, 1 - startOffset);
 
-  for (let index = 0; index < 42; index += 1) {
+  for (let index = 0; index < 35; index += 1) {
     const date = new Date(startDate);
     date.setDate(startDate.getDate() + index);
     const key = formatDateInput(date);
@@ -1618,15 +1626,23 @@ function renderCalendar() {
     `;
     els.calendarGrid.appendChild(button);
   }
+}
 
-  renderSelectedDateRecords();
+function formatCalendarDateLabel(dateKey) {
+  const [year, month, day] = String(dateKey || "").split("-").map(Number);
+  if (!year || !month || !day) return dateKey || "날짜 기록";
+  return `${year}년 ${month}월 ${day}일 기록`;
 }
 
 function renderSelectedDateRecords() {
+  if (!els.calendarLinkedRecords) return;
+
   const selectedDate = state.calendar.selectedDate || formatDateInput(new Date());
   const practices = state.app.practiceRecords.filter((record) => record.date === selectedDate);
 
-  els.selectedDateSummary.textContent = `${selectedDate} 기록`;
+  if (els.calendarDateModalTitle) {
+    els.calendarDateModalTitle.textContent = formatCalendarDateLabel(selectedDate);
+  }
 
   if (!practices.length) {
     renderEmptyState(els.calendarLinkedRecords, "선택한 날짜에 저장된 연습 기록이 없습니다.");
@@ -1648,104 +1664,13 @@ function renderSelectedDateRecords() {
   });
 }
 
-function bindBackupRestore() {
-  els.backupBtn.addEventListener("click", () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      appData: state.app,
-      timerData: state.timer,
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `study-backup-${formatDateInput(new Date())}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  });
-
-  els.restoreInput.addEventListener("change", async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      if (!parsed.appData || !parsed.timerData) {
-        throw new Error("백업 형식이 아닙니다.");
-      }
-
-      const restoredWeeklyTarget = Number(parsed.appData.studyGoals?.weeklyTarget);
-      state.app = {
-        feedbackRecords: Array.isArray(parsed.appData.feedbackRecords) ? parsed.appData.feedbackRecords : [],
-        practiceRecords: Array.isArray(parsed.appData.practiceRecords) ? parsed.appData.practiceRecords : [],
-        randomOrderHistory: Array.isArray(parsed.appData.randomOrderHistory) ? parsed.appData.randomOrderHistory : [],
-        questionBank: normalizeQuestionBank(parsed.appData.questionBank),
-        answerTemplates: normalizeAnswerTemplates(parsed.appData.answerTemplates),
-        voiceNotes: normalizeVoiceNotes(parsed.appData.voiceNotes),
-        studyGoals: {
-          weeklyTarget: Number.isFinite(restoredWeeklyTarget) && restoredWeeklyTarget >= 1
-            ? Math.min(70, Math.round(restoredWeeklyTarget))
-            : 5,
-        },
-      };
-      state.drawnQuestion = null;
-      state.selectedTemplate = null;
-
-      state.timer = { ...loadTimerState(), ...parsed.timerData };
-      saveAppState();
-      saveTimerState();
-      renderAll();
-      alert("백업 데이터를 복원했습니다.");
-    } catch (error) {
-      alert("백업 파일을 복원하지 못했습니다. JSON 형식을 확인해주세요.");
-    } finally {
-      els.restoreInput.value = "";
-    }
-  });
-}
-
-function renderLearningProgress() {
-  if (!els.dashboardHighlights) return;
-
-  const practiceRecords = [...state.app.practiceRecords]
-    .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
-
-  const presentationDone = practiceRecords.filter((record) => record.presentationCompleted).length;
-  const weeklyTarget = state.app.studyGoals?.weeklyTarget || 5;
-  const weeklyDone = window.DashboardStats
-    ? window.DashboardStats.getWeeklyDoneCount(practiceRecords)
-    : 0;
-  const goalPercent = practiceRecords.length
-    ? Math.round((presentationDone / practiceRecords.length) * 100)
-    : 0;
-
-  const highlights = [
-    `전체 연습: ${practiceRecords.length}회`,
-    `발표 완료율: ${goalPercent}%`,
-    `이번 주 학습량: ${weeklyDone}회`,
-    `주간 목표 달성률: ${Math.min(100, Math.round((weeklyDone / Math.max(1, weeklyTarget)) * 100))}%`,
-    `메모 작성 기록: ${practiceRecords.filter((record) => record.memo).length}건`,
-    `최근 연습 유형: ${practiceRecords[0]?.type || "기록 없음"}`,
-    `최근 연습일: ${practiceRecords[0]?.date || "기록 없음"}`,
-    `최근 발표 완료일: ${practiceRecords.find((record) => record.presentationCompleted)?.date || "기록 없음"}`,
-  ];
-
-  els.dashboardHighlights.innerHTML = highlights
-    .map((text) => `<div class="highlight-item">${escapeHtml(text)}</div>`)
-    .join("");
-}
-
 function renderAll() {
   renderOrderResults();
   renderTimer();
   renderPracticeList();
   renderQuestionBank();
   renderAnswerTemplates();
-  renderVoiceNotes();
   renderCalendar();
-  renderLearningProgress();
 }
 
 document.addEventListener("click", (event) => {
@@ -1805,8 +1730,9 @@ document.addEventListener("click", (event) => {
     if (!question) return;
     state.drawnQuestion = question;
     window.QuestionBank.renderDrawnQuestion(els.drawnQuestionResult, question);
-    document.querySelector('[data-section="question-bank"]').click();
-    showMessage(els.drawQuestionMessage, "선택한 문제를 출제했습니다.", "success");
+    resetDrawPracticeSession({ keepQuestion: true, quiet: true });
+    document.querySelector('[data-section="draw-practice"]').click();
+    showMessage(els.drawQuestionMessage, "선택한 문제를 출제했습니다. 답변 시작을 눌러 연습하세요.", "success");
   }
 
   if (action === "delete-question") {
@@ -1862,39 +1788,6 @@ document.addEventListener("click", (event) => {
       localDelete: () => {
         state.app.answerTemplates = state.app.answerTemplates.filter((item) => item.id !== id);
         if (state.selectedTemplate?.id === id) state.selectedTemplate = null;
-      },
-    });
-  }
-
-  if (action === "load-voice-note") {
-    const note = state.app.voiceNotes.find((item) => item.id === id);
-    if (!note) return;
-    els.voiceTitle.value = note.title;
-    els.voiceExamType.value = note.examType;
-    els.voiceTranscript.value = note.transcript;
-    state.voiceDurationMs = note.durationMs || 0;
-    els.voiceTimerDisplay.textContent = window.VoiceRecorder.formatDuration(note.durationMs || 0);
-    document.querySelector('[data-section="voice-recorder"]').click();
-    showMessage(els.voiceActionMessage, "음성 메모를 불러왔습니다.", "success");
-  }
-
-  if (action === "send-voice-note-ai") {
-    const note = state.app.voiceNotes.find((item) => item.id === id);
-    if (!note) return;
-    if (els.aiExamType) els.aiExamType.value = note.examType || "심층면접";
-    if (els.aiQuestion) els.aiQuestion.value = note.title || "음성으로 연습한 면접 답변";
-    if (els.aiAnswer) els.aiAnswer.value = note.transcript;
-    document.querySelector('[data-section="ai-feedback"]').click();
-  }
-
-  if (action === "delete-voice-note") {
-    deleteEntityLocalAndCloud({
-      lockKey: `delete-voice:${id}`,
-      entity: "voice",
-      id,
-      confirmMessage: "이 음성 메모를 삭제할까요?",
-      localDelete: () => {
-        state.app.voiceNotes = state.app.voiceNotes.filter((item) => item.id !== id);
       },
     });
   }

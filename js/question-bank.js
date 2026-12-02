@@ -89,7 +89,7 @@
     if (!container) return;
 
     if (!question) {
-      container.innerHTML = `<div class="empty-state">조건에 맞는 문제가 없습니다. 문제를 추가하거나 필터를 바꿔보세요.</div>`;
+      container.innerHTML = `<div class="empty-state">필터를 선택한 뒤 랜덤 출제를 눌러보세요.</div>`;
       return;
     }
 

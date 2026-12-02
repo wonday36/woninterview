@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
@@ -7,79 +7,68 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Outfit:wght@700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&family=Outfit:wght@700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="pixel-sparkles" aria-hidden="true"></div>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand">
+      <button type="button" class="brand" id="brandHomeBtn" aria-label="대시보드로 이동">
         <h1>면접 스터디</h1>
-      </div>
+      </button>
 
       <nav class="nav-menu" id="navMenu">
-        <button class="nav-link active" data-section="dashboard">대시보드</button>
-        <button class="nav-link" data-section="records">기록 관리</button>
-        <button class="nav-link" data-section="question-bank">기출문제 은행</button>
+        <button class="nav-link" data-section="question-bank">문제 은행</button>
+        <button class="nav-link" data-section="draw-practice">답변 연습</button>
         <button class="nav-link" data-section="answer-templates">답변 템플릿</button>
-        <button class="nav-link" data-section="voice-recorder">음성 녹음</button>
         <button class="nav-link" data-section="ai-feedback">AI 첨삭</button>
-        <button class="nav-link" data-section="calendar">캘린더</button>
+        <button class="nav-link" data-section="records">기록 관리</button>
       </nav>
 
-      <div class="sidebar-footer card compact">
-        <h3>데이터 관리</h3>
-        <p>기록을 JSON으로 백업하거나 복원할 수 있습니다.</p>
-        <div class="inline-actions">
-          <button id="backupBtn" class="secondary-btn">백업</button>
-          <label class="secondary-btn file-label" for="restoreInput">복원</label>
-          <input type="file" id="restoreInput" accept="application/json">
+      <div class="sidebar-auth" id="sidebarAuth">
+        <div id="authGuestPanel" class="auth-guest-panel">
+          <div class="auth-trigger-row" id="authTriggerRow">
+            <button type="button" id="authShowLoginBtn" class="primary-btn">로그인</button>
+            <button type="button" id="authShowSignUpBtn" class="secondary-btn">회원가입</button>
+          </div>
+          <p id="authStatusText" class="muted-text auth-status-inline">이메일로 로그인하면 데이터가 동기화됩니다.</p>
+          <form id="authForm" class="auth-form sidebar-auth-form hidden" autocomplete="on">
+            <label>이메일
+              <input type="email" id="authEmail" name="email" placeholder="you@example.com" autocomplete="username" required>
+            </label>
+            <label>비밀번호
+              <input type="password" id="authPassword" name="password" placeholder="6자 이상" minlength="6" autocomplete="current-password" required>
+            </label>
+            <div class="inline-actions wrap">
+              <button type="submit" id="authSubmitBtn" class="primary-btn">로그인</button>
+              <button type="button" id="authCancelBtn" class="secondary-btn">닫기</button>
+            </div>
+          </form>
+          <div id="authVerifyNotice" class="auth-verify-notice hidden">
+            <strong>이메일 인증 안내</strong>
+            <p id="authVerifyText">가입하신 이메일로 인증 메일을 보냈습니다. 메일함(스팸함 포함)에서 링크를 확인한 뒤 로그인해주세요.</p>
+          </div>
+          <p id="authMessage" class="helper-text"></p>
+        </div>
+
+        <div id="authSignedInActions" class="auth-signed-in-top hidden">
+          <div class="user-chip" id="authUserChip">게스트</div>
+          <p id="authUserEmail" class="hidden"></p>
+          <p id="authUserMeta" class="muted-text auth-meta-inline"></p>
+          <p id="authUserId" class="hidden"></p>
+          <p id="syncStatusText" class="muted-text auth-meta-inline">동기화 대기</p>
+          <div class="inline-actions wrap sidebar-auth-actions">
+            <button type="button" id="cloudPullBtn" class="secondary-btn">불러오기</button>
+            <button type="button" id="cloudPushBtn" class="secondary-btn">업로드</button>
+            <button type="button" id="authSignOutBtn" class="secondary-btn">로그아웃</button>
+          </div>
         </div>
       </div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
-        <div class="topbar-auth">
-          <div id="authGuestPanel" class="auth-guest-panel">
-            <div class="auth-trigger-row" id="authTriggerRow">
-              <button type="button" id="authShowLoginBtn" class="primary-btn">로그인</button>
-              <button type="button" id="authShowSignUpBtn" class="secondary-btn">회원가입</button>
-              <p id="authStatusText" class="muted-text auth-status-inline">이메일로 로그인하면 데이터가 동기화됩니다.</p>
-            </div>
-            <form id="authForm" class="auth-form topbar-auth-form hidden" autocomplete="on">
-              <label>이메일
-                <input type="email" id="authEmail" name="email" placeholder="you@example.com" autocomplete="username" required>
-              </label>
-              <label>비밀번호
-                <input type="password" id="authPassword" name="password" placeholder="6자 이상" minlength="6" autocomplete="current-password" required>
-              </label>
-              <div class="inline-actions wrap">
-                <button type="submit" id="authSubmitBtn" class="primary-btn">로그인</button>
-                <button type="button" id="authCancelBtn" class="secondary-btn">닫기</button>
-              </div>
-            </form>
-            <div id="authVerifyNotice" class="auth-verify-notice hidden">
-              <strong>이메일 인증 안내</strong>
-              <p id="authVerifyText">가입하신 이메일로 인증 메일을 보냈습니다. 메일함(스팸함 포함)에서 링크를 확인한 뒤 로그인해주세요.</p>
-            </div>
-            <p id="authMessage" class="helper-text"></p>
-          </div>
-
-          <div id="authSignedInActions" class="auth-signed-in-top hidden">
-            <div class="user-chip" id="authUserChip">게스트</div>
-            <p id="authUserEmail" class="hidden"></p>
-            <p id="authUserMeta" class="muted-text auth-meta-inline"></p>
-            <p id="authUserId" class="hidden"></p>
-            <p id="syncStatusText" class="muted-text auth-meta-inline">동기화 대기</p>
-            <div class="inline-actions wrap">
-              <button type="button" id="cloudPullBtn" class="secondary-btn">불러오기</button>
-              <button type="button" id="cloudPushBtn" class="secondary-btn">업로드</button>
-              <button type="button" id="authSignOutBtn" class="secondary-btn">로그아웃</button>
-            </div>
-          </div>
-        </div>
         <div class="today-chip" id="todayChip"></div>
       </header>
 
@@ -89,9 +78,7 @@
         </div>
 
         <article class="card order-draw-card hidden" id="orderDrawPanel">
-          <div class="order-draw-top">
-            <button type="button" id="orderCloseBtn" class="secondary-btn compact-btn">닫기</button>
-          </div>
+          <button type="button" id="orderCloseBtn" class="order-close-btn" aria-label="닫기">×</button>
 
           <div class="order-draw-body">
             <div class="order-draw-setup">
@@ -120,49 +107,52 @@
           </div>
         </article>
 
-        <div class="two-column dashboard-timer-grid">
+        <div class="two-column dashboard-timer-grid" id="dashboardTimerGrid">
           <article class="card timer-config-card">
+            <button type="button" id="timerExpandPanelBtn" class="timer-expand-btn hidden" aria-label="설정 접기" title="설정 접기">⤡</button>
             <div class="section-header">
               <div>
                 <h3>시험별 타이머</h3>
               </div>
             </div>
 
-            <label>
-              시험 유형
-              <select id="timerPreset">
-                <option value="lesson">수업실연</option>
-                <option value="interview">심층면접</option>
-                <option value="english">영어</option>
-              </select>
-            </label>
-
-            <div class="timer-stage-grid">
+            <div class="timer-config-setup">
               <label>
-                1단계 시간
-                <select id="timerStage1Select">
-                  <option value="5">5분</option>
-                  <option value="10">10분</option>
-                  <option value="15" selected>15분</option>
-                  <option value="20">20분</option>
+                시험 유형
+                <select id="timerPreset">
+                  <option value="lesson">수업실연</option>
+                  <option value="interview">심층면접</option>
+                  <option value="english">영어</option>
                 </select>
               </label>
 
-              <label>
-                2단계 시간
-                <select id="timerStage2Select">
-                  <option value="5">5분</option>
-                  <option value="10">10분</option>
-                  <option value="15" selected>15분</option>
-                  <option value="20">20분</option>
-                </select>
+              <div class="timer-stage-grid">
+                <label>
+                  1단계 시간
+                  <select id="timerStage1Select">
+                    <option value="5">5분</option>
+                    <option value="10">10분</option>
+                    <option value="15" selected>15분</option>
+                    <option value="20">20분</option>
+                  </select>
+                </label>
+
+                <label>
+                  2단계 시간
+                  <select id="timerStage2Select">
+                    <option value="5">5분</option>
+                    <option value="10">10분</option>
+                    <option value="15" selected>15분</option>
+                    <option value="20">20분</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="toggle-row">
+                <input type="checkbox" id="continuousMode">
+                <span>연속 진행 모드 (구상+실연)</span>
               </label>
             </div>
-
-            <label class="toggle-row">
-              <input type="checkbox" id="continuousMode">
-              <span>연속 진행 모드 (구상+실연)</span>
-            </label>
 
             <div class="inline-actions wrap">
               <button id="timerStartBtn" class="primary-btn">시작</button>
@@ -178,6 +168,31 @@
             <h3 id="timerStageLabel">수업 구상</h3>
             <div id="timerDisplay" class="timer-display">15:00</div>
             <p id="timerStatus" class="timer-status">대기 중</p>
+          </article>
+        </div>
+
+        <article class="card calendar-main-card section-spacer">
+          <div class="calendar-header">
+            <p class="calendar-guide">날짜를 누르면 그날의 연습 기록이 뿅! ♥</p>
+            <div class="calendar-month-nav">
+              <button type="button" id="prevMonthBtn" class="calendar-nav-btn" aria-label="이전 달">‹</button>
+              <h4 id="calendarTitle"></h4>
+              <button type="button" id="nextMonthBtn" class="calendar-nav-btn" aria-label="다음 달">›</button>
+            </div>
+          </div>
+          <div class="calendar-grid" id="calendarGrid"></div>
+        </article>
+
+        <div id="calendarDateModal" class="calendar-date-modal hidden" aria-hidden="true">
+          <div class="calendar-date-modal-backdrop" data-close-date-modal></div>
+          <article class="card calendar-date-modal-panel" role="dialog" aria-modal="true" aria-labelledby="calendarDateModalTitle">
+            <div class="section-header">
+              <div>
+                <h3 id="calendarDateModalTitle">날짜 기록</h3>
+              </div>
+              <button type="button" id="closeCalendarDateModalBtn" class="secondary-btn compact-btn">닫기</button>
+            </div>
+            <div id="calendarLinkedRecords" class="stack-list empty-state-host"></div>
           </article>
         </div>
       </section>
@@ -204,7 +219,7 @@
                     <option value="영어">영어</option>
                   </select>
                 </label>
-                <label>출제 연도<input type="text" id="practiceYear" placeholder="예: 2026학년도" required></label>
+                <label>출제 연도<input type="text" id="practiceYear" placeholder="예: 2026" required></label>
                 <label>
                   문제 유형
                   <select id="practiceProblemType" required>
@@ -237,7 +252,7 @@
             </div>
 
             <div class="filter-row">
-              <label>학년도 필터<input type="text" id="practiceFilterYear" placeholder="예: 2026학년도"></label>
+              <label>학년도 필터<input type="text" id="practiceFilterYear" placeholder="예: 2026"></label>
               <label>
                 시험 유형 필터
                 <select id="practiceFilterType">
@@ -255,80 +270,47 @@
       </section>
 
       <section id="question-bank" class="page-section">
-        <div class="two-column">
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>문제 등록</h3>
-                <p>등록한 문제는 로그인한 모든 스터디원이 함께 볼 수 있습니다.<br>수정·삭제는 본인 문제만 가능합니다.</p>
-              </div>
+        <article class="card">
+          <div class="section-header">
+            <div>
+              <h3>문제 등록</h3>
+              <p>등록한 문제는 로그인한 모든 스터디원이 함께 볼 수 있습니다.<br>수정·삭제는 본인 문제만 가능합니다.</p>
             </div>
+          </div>
 
-            <form id="questionForm" class="entry-form">
-              <input type="hidden" id="questionId">
-              <div class="form-grid">
-                <label>출제 연도<input type="text" id="questionYear" placeholder="예: 2026학년도" required></label>
-                <label>
-                  시험 유형
-                  <select id="questionType" required>
-                    <option value="">선택</option>
-                    <option value="수업실연">수업실연</option>
-                    <option value="심층면접">심층면접</option>
-                    <option value="영어">영어</option>
-                  </select>
-                </label>
-                <label>
-                  문제 유형
-                  <select id="questionProblemType" required>
-                    <option value="">선택</option>
-                    <option value="기출문제">기출문제</option>
-                    <option value="예상문제">예상문제</option>
-                    <option value="자체 제작 문제">자체 제작 문제</option>
-                  </select>
-                </label>
-                <label>문제 번호/제목<input type="text" id="questionTitle" placeholder="예: 심층면접 3번" required></label>
-              </div>
-              <label>문제 내용<textarea id="questionPrompt" rows="5" placeholder="문제 지문 또는 질문 내용을 입력하세요." required></textarea></label>
-              <label>메모<textarea id="questionMemo" rows="2" placeholder="핵심 키워드, 출제 포인트 등"></textarea></label>
-              <div class="inline-actions">
-                <button type="submit" class="primary-btn">문제 저장</button>
-                <button type="button" id="questionResetBtn" class="secondary-btn">입력 초기화</button>
-              </div>
-              <p id="questionFormMessage" class="helper-text"></p>
-            </form>
-          </article>
-
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>랜덤 출제</h3>
-                <p>필터 조건에 맞는 문제 중 하나를 무작위로 뽑습니다.</p>
-              </div>
-            </div>
-
-            <div class="filter-row">
-              <label>학년도 필터<input type="text" id="drawFilterYear" placeholder="예: 2026학년도"></label>
+          <form id="questionForm" class="entry-form">
+            <input type="hidden" id="questionId">
+            <div class="form-grid">
+              <label>출제 연도<input type="text" id="questionYear" placeholder="예: 2026" required></label>
               <label>
-                시험 유형 필터
-                <select id="drawFilterType">
-                  <option value="">전체</option>
+                시험 유형
+                <select id="questionType" required>
+                  <option value="">선택</option>
                   <option value="수업실연">수업실연</option>
                   <option value="심층면접">심층면접</option>
                   <option value="영어">영어</option>
                 </select>
               </label>
+              <label>
+                문제 유형
+                <select id="questionProblemType" required>
+                  <option value="">선택</option>
+                  <option value="기출문제">기출문제</option>
+                  <option value="예상문제">예상문제</option>
+                  <option value="자체 제작 문제">자체 제작 문제</option>
+                </select>
+              </label>
+              <label>과목/문제 번호<input type="text" id="questionTitle" placeholder="예: 국어 or 즉답형1" required></label>
             </div>
-            <div class="inline-actions wrap">
-              <button type="button" id="drawQuestionBtn" class="primary-btn">랜덤 출제</button>
-              <button type="button" id="sendDrawnToPracticeBtn" class="secondary-btn">연습 기록으로 보내기</button>
-              <button type="button" id="sendDrawnToAiBtn" class="secondary-btn">AI 첨삭으로 보내기</button>
+            <label>문제 내용<textarea id="questionPrompt" rows="5" placeholder="문제 지문 또는 질문 내용을 입력하세요." required></textarea></label>
+            <label>메모<textarea id="questionMemo" rows="2" placeholder="핵심 키워드, 출제 포인트 등"></textarea></label>
+            <div class="inline-actions">
+              <button type="submit" class="primary-btn">문제 저장</button>
+              <button type="button" id="questionResetBtn" class="secondary-btn">입력 초기화</button>
             </div>
-            <p id="drawQuestionMessage" class="helper-text"></p>
-            <div id="drawnQuestionResult" class="drawn-question empty-state-host">
-              <div class="empty-state">필터를 선택한 뒤 랜덤 출제를 눌러보세요.</div>
-            </div>
-          </article>
-        </div>
+            <p id="questionFormMessage" class="helper-text"></p>
+          </form>
+        </article>
 
         <article class="card section-spacer">
           <div class="section-header">
@@ -339,7 +321,7 @@
           </div>
 
           <div class="filter-row">
-            <label>학년도 필터<input type="text" id="questionFilterYear" placeholder="예: 2026학년도"></label>
+            <label>학년도 필터<input type="text" id="questionFilterYear" placeholder="예: 2026"></label>
             <label>
               시험 유형 필터
               <select id="questionFilterType">
@@ -351,6 +333,67 @@
             </label>
           </div>
           <div id="questionList" class="card-list empty-state-host"></div>
+        </article>
+      </section>
+
+      <section id="draw-practice" class="page-section">
+        <article class="card draw-practice-card">
+          <div class="section-header">
+            <div>
+              <h3>답변 연습</h3>
+              <p>문제 은행에 등록된 문제를 출제하고, 녹음·텍스트 변환으로 바로 연습합니다.</p>
+            </div>
+          </div>
+
+          <div class="draw-filter-toolbar">
+            <label class="draw-type-filter">
+              시험 유형 필터
+              <select id="drawFilterType">
+                <option value="">전체</option>
+                <option value="수업실연">수업실연</option>
+                <option value="심층면접" selected>심층면접</option>
+                <option value="영어">영어</option>
+              </select>
+            </label>
+            <button type="button" id="drawQuestionBtn" class="primary-btn">랜덤 출제</button>
+            <button type="button" id="sendDrawnToPracticeBtn" class="secondary-btn">연습 기록으로 보내기</button>
+          </div>
+          <p id="drawQuestionMessage" class="helper-text"></p>
+
+          <div class="draw-practice-studio">
+            <div class="draw-question-panel">
+              <h4 class="draw-panel-title">출제 문제</h4>
+              <div id="drawnQuestionResult" class="drawn-question empty-state-host">
+                <div class="empty-state">필터를 선택한 뒤 랜덤 출제를 눌러보세요.</div>
+              </div>
+            </div>
+
+            <div class="draw-control-panel">
+              <div class="draw-record-panel">
+                <div class="voice-status-row">
+                  <div id="drawVoiceElapsed" class="voice-timer">00:00</div>
+                  <p id="drawVoiceStatusText" class="timer-status">녹음 대기</p>
+                </div>
+                <div class="inline-actions wrap">
+                  <button type="button" id="drawAnswerStartBtn" class="primary-btn">답변 시작</button>
+                  <button type="button" id="drawAnswerStopBtn" class="secondary-btn">답변 중지</button>
+                  <button type="button" id="drawVoiceTranscribeBtn" class="secondary-btn">텍스트 변환</button>
+                  <button type="button" id="drawAnswerResetBtn" class="secondary-btn">초기화</button>
+                </div>
+                <label class="toggle-row">
+                  <input type="checkbox" id="drawVoiceLiveStt" checked>
+                  <span>실시간 받아쓰기 보조</span>
+                </label>
+                <audio id="drawVoicePlayback" class="voice-playback" controls></audio>
+                <p id="drawVoiceMessage" class="helper-text"></p>
+              </div>
+
+              <label class="draw-transcript-label">
+                내 답변 텍스트
+                <textarea id="drawVoiceTranscript" rows="7" placeholder="답변을 녹음한 뒤 텍스트 변환을 누르거나, 실시간 받아쓰기 결과를 확인하세요."></textarea>
+              </label>
+            </div>
+          </div>
         </article>
       </section>
 
@@ -456,83 +499,6 @@
         </article>
       </section>
 
-      <section id="voice-recorder" class="page-section">
-        <div class="two-column">
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>면접 답변 녹음</h3>
-                <p>답변을 녹음하고 Gemini로 텍스트 변환합니다. 마이크 권한이 필요합니다.</p>
-              </div>
-            </div>
-
-            <div class="form-grid">
-              <label>
-                시험 유형
-                <select id="voiceExamType">
-                  <option value="심층면접">심층면접</option>
-                  <option value="수업실연">수업실연</option>
-                  <option value="영어">영어</option>
-                </select>
-              </label>
-              <label>
-                녹음 제목
-                <input type="text" id="voiceTitle" placeholder="예: 생활지도 연습 1회차">
-              </label>
-            </div>
-
-            <div class="voice-status-row">
-              <div id="voiceTimerDisplay" class="voice-timer">00:00</div>
-              <p id="voiceStatusText" class="timer-status">대기 중</p>
-            </div>
-
-            <div class="inline-actions wrap">
-              <button type="button" id="voiceStartBtn" class="primary-btn">녹음 시작</button>
-              <button type="button" id="voiceStopBtn" class="secondary-btn">녹음 중지</button>
-              <button type="button" id="voiceTranscribeBtn" class="secondary-btn">텍스트 변환</button>
-              <button type="button" id="voiceResetBtn" class="secondary-btn">초기화</button>
-            </div>
-            <p id="voiceMessage" class="helper-text"></p>
-
-            <label class="toggle-row">
-              <input type="checkbox" id="voiceLiveStt" checked>
-              <span>실시간 받아쓰기 보조 (Chrome 등 Web Speech 지원 브라우저)</span>
-            </label>
-
-            <audio id="voicePlayback" class="voice-playback" controls></audio>
-          </article>
-
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>변환된 텍스트</h3>
-                <p>변환 결과를 수정한 뒤 AI 첨삭이나 템플릿으로 보낼 수 있습니다.</p>
-              </div>
-            </div>
-            <label>
-              받아쓴 답변
-              <textarea id="voiceTranscript" rows="12" placeholder="녹음 후 텍스트 변환을 실행하거나, 실시간 받아쓰기 결과를 확인하세요."></textarea>
-            </label>
-            <div class="inline-actions wrap">
-              <button type="button" id="sendVoiceToAiBtn" class="primary-btn">AI 첨삭으로 보내기</button>
-              <button type="button" id="saveVoiceAsTemplateBtn" class="secondary-btn">템플릿으로 저장</button>
-              <button type="button" id="saveVoiceNoteBtn" class="secondary-btn">음성 메모 저장</button>
-            </div>
-            <p id="voiceActionMessage" class="helper-text"></p>
-          </article>
-        </div>
-
-        <article class="card section-spacer">
-          <div class="section-header">
-            <div>
-              <h3>저장된 음성 메모</h3>
-              <p>변환된 텍스트만 저장됩니다. 오디오 파일은 브라우저에 남기지 않습니다.</p>
-            </div>
-          </div>
-          <div id="voiceNoteList" class="card-list empty-state-host"></div>
-        </article>
-      </section>
-
       <section id="ai-feedback" class="page-section">
         <div class="two-column">
           <article class="card">
@@ -584,53 +550,13 @@
         </div>
       </section>
 
-      <section id="calendar" class="page-section">
-        <div class="two-column wide-left">
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>스터디 캘린더</h3>
-                <p>스터디가 있었던 날짜를 달력에서 바로 확인할 수 있습니다.</p>
-              </div>
-              <div class="inline-actions">
-                <button id="prevMonthBtn" class="secondary-btn">이전</button>
-                <button id="nextMonthBtn" class="secondary-btn">다음</button>
-              </div>
-            </div>
-            <div class="calendar-header">
-              <h4 id="calendarTitle"></h4>
-            </div>
-            <div class="calendar-grid" id="calendarGrid"></div>
-          </article>
-
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>선택한 날짜 기록</h3>
-                <p>피드백과 연습 기록을 함께 확인합니다.</p>
-              </div>
-            </div>
-            <div id="selectedDateSummary" class="selected-date-summary"></div>
-            <div id="calendarLinkedRecords" class="stack-list empty-state-host"></div>
-          </article>
-        </div>
-
-        <article class="card calendar-progress-card">
-          <div class="section-header">
-            <div>
-              <h3>학습 진행 현황</h3>
-              <p>연습 기록을 바탕으로 현재 학습 흐름을 확인합니다.</p>
-            </div>
-          </div>
-          <div id="dashboardHighlights" class="highlight-list"></div>
-        </article>
-      </section>
     </main>
   </div>
 
   <script src="/vendor/supabase.js"></script>
   <script src="js/dashboard-stats.js"></script>
   <script src="js/question-bank.js"></script>
+  <script src="js/question-seed.js"></script>
   <script src="js/answer-templates.js"></script>
   <script src="js/voice-recorder.js"></script>
   <script src="js/supabase-client.js"></script>
