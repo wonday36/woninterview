@@ -1,5 +1,6 @@
 const STORAGE_KEY = "studySecondStageAppData";
 const TIMER_STORAGE_KEY = "studySecondStageTimerState";
+const CLOUD_USER_KEY = "studySecondStageCloudUserId";
 
 const timerPresets = {
   lesson: {
@@ -32,6 +33,10 @@ const state = {
     current: new Date(),
     selectedDate: "",
   },
+  drawnQuestion: null,
+  selectedTemplate: null,
+  voiceRecorder: null,
+  voiceDurationMs: 0,
   intervalId: null,
 };
 
@@ -44,18 +49,36 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
   const ids = [
-    "navMenu", "pageTitle", "todayChip",
-    "totalPracticeCount", "lessonPracticeCount", "interviewPracticeCount", "englishPracticeCount",
-    "problemTypeSummary", "presentationCompleteCount", "recentFeedbackList", "dashboardHighlights",
+    "navMenu", "todayChip",
+    "dashboardHighlights",
+    "orderToggleBtn", "orderCloseBtn", "orderDrawPanel",
     "participantCount", "participantInputs", "drawOrderBtn", "redrawOrderBtn", "orderMessage", "orderResults",
-    "timerPreset", "timerStage1Select", "timerStage2Select", "continuousMode", "timerStartBtn", "timerPauseBtn",
-    "timerResumeBtn", "timerResetBtn", "timerNextBtn", "timerMessage", "timerPresetLabel", "timerStageLabel",
+    "timerPreset", "timerStage1Select", "timerStage2Select", "continuousMode", "timerStartBtn", "timerPauseResumeBtn",
+    "timerResetBtn", "timerNextBtn", "timerMessage", "timerPresetLabel", "timerStageLabel",
     "timerDisplay", "timerStatus",
     "practiceForm", "practiceId", "practiceDate", "practiceType", "practiceYear", "practiceProblemType",
     "practiceTitle", "practiceCompleted", "presentationCompleted", "practiceMemo", "practiceResetBtn",
     "practiceFormMessage", "practiceFilterYear", "practiceFilterType", "practiceList",
+    "questionForm", "questionId", "questionYear", "questionType", "questionProblemType", "questionTitle",
+    "questionPrompt", "questionMemo", "questionResetBtn", "questionFormMessage",
+    "drawFilterYear", "drawFilterType", "drawQuestionBtn", "sendDrawnToPracticeBtn", "sendDrawnToAiBtn",
+    "drawQuestionMessage", "drawnQuestionResult", "questionFilterYear", "questionFilterType", "questionList",
+    "templateForm", "templateId", "templateTitle", "templateCategory", "templateExamType", "templateTags",
+    "templateContent", "templateMemo", "templateResetBtn", "templateFormMessage",
+    "sendTemplateToAiBtn", "copyTemplateBtn", "templateActionMessage", "selectedTemplatePreview",
+    "templateFilterCategory", "templateFilterExamType", "templateList",
+    "voiceExamType", "voiceTitle", "voiceTimerDisplay", "voiceStatusText", "voiceStartBtn", "voiceStopBtn",
+    "voiceTranscribeBtn", "voiceResetBtn", "voiceMessage", "voiceLiveStt", "voicePlayback",
+    "voiceTranscript", "sendVoiceToAiBtn", "saveVoiceAsTemplateBtn", "saveVoiceNoteBtn",
+    "voiceActionMessage", "voiceNoteList",
     "prevMonthBtn", "nextMonthBtn", "calendarTitle", "calendarGrid", "selectedDateSummary", "calendarLinkedRecords",
     "backupBtn", "restoreInput",
+    "authStatusText", "authForm", "authEmail", "authPassword",
+    "authShowLoginBtn", "authShowSignUpBtn", "authSubmitBtn", "authCancelBtn", "authTriggerRow", "authGuestPanel",
+    "authVerifyNotice", "authVerifyText", "authSignedInActions", "authUserEmail", "authUserMeta",
+    "authUserId", "cloudPullBtn", "cloudPushBtn", "authSignOutBtn",
+    "authMessage", "syncStatusText", "authUserChip",
+    "aiExamType", "aiQuestion", "aiAnswer",
   ];
 
   ids.forEach((id) => {
@@ -70,12 +93,446 @@ function initializeApp() {
   bindRandomOrder();
   bindTimer();
   bindPractice();
+  bindQuestionBank();
+  bindAnswerTemplates();
+  bindVoiceRecorder();
   bindCalendar();
   bindBackupRestore();
+  bindCloudAuth();
   syncTimerControlsFromPreset();
   renderParticipantInputs();
   renderAll();
   startTimerTicker();
+  initializeCloudSync();
+}
+
+
+function bindQuestionBank() {
+  if (!els.questionForm || !window.QuestionBank) return;
+
+  els.questionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const existing = state.app.questionBank.find((item) => item.id === els.questionId.value);
+    const currentUserId = window.SupabaseSync?.getUser?.()?.id || "";
+    if (existing && !window.QuestionBank.isOwnQuestion(existing, currentUserId)) {
+      showMessage(els.questionFormMessage, "다른 사용자가 등록한 문제는 수정할 수 없습니다.", "error");
+      return;
+    }
+
+    const record = window.QuestionBank.normalizeQuestion({
+      id: els.questionId.value || generateId("question"),
+      userId: existing?.userId || currentUserId || "",
+      year: els.questionYear.value,
+      type: els.questionType.value,
+      problemType: els.questionProblemType.value,
+      title: els.questionTitle.value,
+      prompt: els.questionPrompt.value,
+      memo: els.questionMemo.value,
+      createdAt: existing?.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
+
+    if (!record.year || !record.type || !record.problemType || !record.title || !record.prompt) {
+      showMessage(els.questionFormMessage, "연도, 시험 유형, 문제 유형, 제목, 문제 내용은 필수입니다.", "error");
+      return;
+    }
+
+    upsertRecord(state.app.questionBank, record);
+    saveAppState({ syncCloud: false });
+    renderQuestionBank();
+
+    await persistEntityToCloud({
+      lockKey: `question:${record.id}`,
+      entity: "question",
+      record,
+      messageEl: els.questionFormMessage,
+      button: getSubmitButton(els.questionForm),
+      localSuccessMessage: "문제를 저장했습니다",
+    });
+
+    resetQuestionForm();
+  });
+
+  els.questionResetBtn.addEventListener("click", resetQuestionForm);
+  els.questionFilterYear.addEventListener("input", renderQuestionBank);
+  els.questionFilterType.addEventListener("change", renderQuestionBank);
+
+  els.drawQuestionBtn.addEventListener("click", () => {
+    const drawn = window.QuestionBank.pickRandomQuestion(state.app.questionBank, {
+      year: els.drawFilterYear.value,
+      type: els.drawFilterType.value,
+    });
+
+    state.drawnQuestion = drawn;
+    window.QuestionBank.renderDrawnQuestion(els.drawnQuestionResult, drawn);
+
+    if (!drawn) {
+      showMessage(els.drawQuestionMessage, "조건에 맞는 문제가 없습니다.", "error");
+      return;
+    }
+
+    showMessage(els.drawQuestionMessage, "문제가 무작위로 출제되었습니다.", "success");
+  });
+
+  els.sendDrawnToPracticeBtn.addEventListener("click", () => {
+    if (!state.drawnQuestion) {
+      showMessage(els.drawQuestionMessage, "먼저 랜덤 출제를 진행해주세요.", "error");
+      return;
+    }
+
+    fillPracticeFromQuestion(state.drawnQuestion);
+    document.querySelector('[data-section="records"]').click();
+    showMessage(els.drawQuestionMessage, "연습 기록 입력폼으로 문제를 옮겼습니다.", "success");
+  });
+
+  els.sendDrawnToAiBtn.addEventListener("click", () => {
+    if (!state.drawnQuestion) {
+      showMessage(els.drawQuestionMessage, "먼저 랜덤 출제를 진행해주세요.", "error");
+      return;
+    }
+
+    fillAiFromQuestion(state.drawnQuestion);
+    document.querySelector('[data-section="ai-feedback"]').click();
+    showMessage(els.drawQuestionMessage, "AI 첨삭 화면으로 질문을 옮겼습니다.", "success");
+  });
+}
+
+function resetQuestionForm() {
+  els.questionForm.reset();
+  els.questionId.value = "";
+  showMessage(els.questionFormMessage, "", "");
+}
+
+function fillPracticeFromQuestion(question) {
+  els.practiceId.value = "";
+  els.practiceDate.value = formatDateInput(new Date());
+  els.practiceType.value = question.type;
+  els.practiceYear.value = question.year;
+  els.practiceProblemType.value = question.problemType;
+  els.practiceTitle.value = question.title;
+  els.practiceCompleted.checked = false;
+  els.presentationCompleted.checked = false;
+  els.practiceMemo.value = question.prompt + (question.memo ? `\n\n[메모] ${question.memo}` : "");
+}
+
+function fillAiFromQuestion(question) {
+  if (els.aiExamType) els.aiExamType.value = question.type || "심층면접";
+  if (els.aiQuestion) {
+    els.aiQuestion.value = `${question.title}\n\n${question.prompt}`;
+  }
+  if (els.aiAnswer) els.aiAnswer.value = "";
+}
+
+function bindAnswerTemplates() {
+  if (!els.templateForm || !window.AnswerTemplates) return;
+
+  els.templateForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const existing = state.app.answerTemplates.find((item) => item.id === els.templateId.value);
+    const record = window.AnswerTemplates.normalizeTemplate({
+      id: els.templateId.value || generateId("template"),
+      title: els.templateTitle.value,
+      category: els.templateCategory.value,
+      examType: els.templateExamType.value,
+      tags: els.templateTags.value,
+      content: els.templateContent.value,
+      memo: els.templateMemo.value,
+      createdAt: existing?.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
+
+    if (!record.title || !record.category || !record.content) {
+      showMessage(els.templateFormMessage, "제목, 분류, 답변 내용은 필수입니다.", "error");
+      return;
+    }
+
+    upsertRecord(state.app.answerTemplates, record);
+    state.selectedTemplate = record;
+    saveAppState({ syncCloud: false });
+    renderAnswerTemplates();
+
+    await persistEntityToCloud({
+      lockKey: `template:${record.id}`,
+      entity: "template",
+      record,
+      messageEl: els.templateFormMessage,
+      button: getSubmitButton(els.templateForm),
+      localSuccessMessage: "답변 템플릿을 저장했습니다",
+    });
+
+    resetTemplateForm();
+  });
+
+  els.templateResetBtn.addEventListener("click", resetTemplateForm);
+  els.templateFilterCategory.addEventListener("change", renderAnswerTemplates);
+  els.templateFilterExamType.addEventListener("change", renderAnswerTemplates);
+
+  els.sendTemplateToAiBtn.addEventListener("click", () => {
+    if (!state.selectedTemplate) {
+      showMessage(els.templateActionMessage, "먼저 템플릿을 선택해주세요.", "error");
+      return;
+    }
+
+    fillAiFromTemplate(state.selectedTemplate);
+    document.querySelector('[data-section="ai-feedback"]').click();
+    showMessage(els.templateActionMessage, "AI 첨삭 화면으로 답변을 옮겼습니다.", "success");
+  });
+
+  els.copyTemplateBtn.addEventListener("click", async () => {
+    if (!state.selectedTemplate) {
+      showMessage(els.templateActionMessage, "먼저 템플릿을 선택해주세요.", "error");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(state.selectedTemplate.content);
+      showMessage(els.templateActionMessage, "답변 내용을 복사했습니다.", "success");
+    } catch (error) {
+      showMessage(els.templateActionMessage, "복사에 실패했습니다. 브라우저 권한을 확인해주세요.", "error");
+    }
+  });
+}
+
+function resetTemplateForm() {
+  els.templateForm.reset();
+  els.templateId.value = "";
+  if (els.templateExamType) els.templateExamType.value = "공통";
+  showMessage(els.templateFormMessage, "", "");
+}
+
+function fillAiFromTemplate(template) {
+  if (els.aiExamType) {
+    els.aiExamType.value = template.examType === "공통" ? "심층면접" : template.examType;
+  }
+  if (els.aiQuestion) {
+    els.aiQuestion.value = `[${template.category}] ${template.title}`;
+  }
+  if (els.aiAnswer) {
+    els.aiAnswer.value = template.content;
+  }
+}
+
+function renderAnswerTemplates() {
+  if (!window.AnswerTemplates || !els.templateList) return;
+
+  const filtered = window.AnswerTemplates.filterTemplates(state.app.answerTemplates || [], {
+    category: els.templateFilterCategory.value,
+    examType: els.templateFilterExamType.value,
+  });
+
+  window.AnswerTemplates.renderTemplateList(
+    els.templateList,
+    filtered,
+    "조건에 맞는 템플릿이 없습니다. 새 답변 템플릿을 저장해보세요."
+  );
+  window.AnswerTemplates.renderTemplatePreview(els.selectedTemplatePreview, state.selectedTemplate);
+}
+
+function bindVoiceRecorder() {
+  if (!window.VoiceRecorder || !els.voiceStartBtn) return;
+
+  state.voiceRecorder = window.VoiceRecorder.createRecorderController({
+    onStatus: (status, message) => {
+      const labels = {
+        idle: "대기 중",
+        recording: "녹음 중",
+        stopped: "녹음 완료",
+      };
+      els.voiceStatusText.textContent = labels[status] || message || "대기 중";
+      if (message) showMessage(els.voiceMessage, message, status === "recording" ? "" : "success");
+    },
+    onTimer: (ms) => {
+      state.voiceDurationMs = ms;
+      els.voiceTimerDisplay.textContent = window.VoiceRecorder.formatDuration(ms);
+    },
+    onLiveTranscript: (text, warning) => {
+      if (warning) showMessage(els.voiceMessage, warning, "error");
+      if (text) els.voiceTranscript.value = text;
+    },
+  });
+
+  els.voiceStartBtn.addEventListener("click", async () => {
+    try {
+      showMessage(els.voiceMessage, "마이크 권한을 확인합니다...", "");
+      await state.voiceRecorder.start({ liveStt: Boolean(els.voiceLiveStt.checked) });
+      els.voicePlayback.removeAttribute("src");
+      els.voicePlayback.load();
+    } catch (error) {
+      showMessage(els.voiceMessage, error.message || "녹음을 시작할 수 없습니다.", "error");
+    }
+  });
+
+  els.voiceStopBtn.addEventListener("click", () => {
+    state.voiceRecorder.stop();
+    window.setTimeout(() => {
+      const audio = state.voiceRecorder.getAudio();
+      if (audio.url) {
+        els.voicePlayback.src = audio.url;
+      }
+    }, 120);
+  });
+
+  els.voiceResetBtn.addEventListener("click", () => {
+    state.voiceRecorder.reset();
+    els.voiceTranscript.value = "";
+    els.voicePlayback.removeAttribute("src");
+    els.voicePlayback.load();
+    showMessage(els.voiceMessage, "녹음 상태를 초기화했습니다.", "success");
+    showMessage(els.voiceActionMessage, "", "");
+  });
+
+  els.voiceTranscribeBtn.addEventListener("click", async () => {
+    try {
+      const payload = await state.voiceRecorder.toBase64Payload();
+      els.voiceTranscribeBtn.disabled = true;
+      els.voiceTranscribeBtn.textContent = "변환 중...";
+      showMessage(els.voiceMessage, "Gemini가 음성을 텍스트로 변환하고 있습니다...", "");
+
+      const response = await fetch("/api/ai/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mimeType: payload.mimeType,
+          audioBase64: payload.base64,
+          language: "ko",
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "음성 변환에 실패했습니다.");
+
+      els.voiceTranscript.value = data.transcript;
+      showMessage(els.voiceMessage, "텍스트 변환이 완료되었습니다.", "success");
+    } catch (error) {
+      showMessage(els.voiceMessage, error.message || "음성 변환에 실패했습니다.", "error");
+    } finally {
+      els.voiceTranscribeBtn.disabled = false;
+      els.voiceTranscribeBtn.textContent = "텍스트 변환";
+    }
+  });
+
+  els.sendVoiceToAiBtn.addEventListener("click", () => {
+    const transcript = els.voiceTranscript.value.trim();
+    if (!transcript) {
+      showMessage(els.voiceActionMessage, "먼저 변환된 텍스트가 필요합니다.", "error");
+      return;
+    }
+
+    if (els.aiExamType) els.aiExamType.value = els.voiceExamType.value || "심층면접";
+    if (els.aiQuestion) {
+      els.aiQuestion.value = els.voiceTitle.value.trim() || "음성으로 연습한 면접 답변";
+    }
+    if (els.aiAnswer) els.aiAnswer.value = transcript;
+    document.querySelector('[data-section="ai-feedback"]').click();
+    showMessage(els.voiceActionMessage, "AI 첨삭 화면으로 옮겼습니다.", "success");
+  });
+
+  els.saveVoiceAsTemplateBtn.addEventListener("click", () => {
+    const transcript = els.voiceTranscript.value.trim();
+    if (!transcript) {
+      showMessage(els.voiceActionMessage, "먼저 변환된 텍스트가 필요합니다.", "error");
+      return;
+    }
+
+    els.templateId.value = "";
+    els.templateTitle.value = els.voiceTitle.value.trim() || "음성 연습 답변";
+    els.templateCategory.value = "기타";
+    els.templateExamType.value = els.voiceExamType.value || "공통";
+    els.templateTags.value = "음성연습";
+    els.templateContent.value = transcript;
+    els.templateMemo.value = "음성 녹음에서 변환된 답변";
+    document.querySelector('[data-section="answer-templates"]').click();
+    showMessage(els.voiceActionMessage, "답변 템플릿 입력폼으로 옮겼습니다.", "success");
+  });
+
+  els.saveVoiceNoteBtn.addEventListener("click", async () => {
+    const transcript = els.voiceTranscript.value.trim();
+    if (!transcript) {
+      showMessage(els.voiceActionMessage, "저장할 텍스트가 없습니다.", "error");
+      return;
+    }
+
+    const note = window.VoiceRecorder.normalizeVoiceNote({
+      id: generateId("voice"),
+      title: els.voiceTitle.value.trim() || `음성 메모 ${new Date().toLocaleString("ko-KR")}`,
+      examType: els.voiceExamType.value || "심층면접",
+      transcript,
+      durationMs: state.voiceDurationMs || state.voiceRecorder.getAudio().durationMs || 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    state.app.voiceNotes = state.app.voiceNotes || [];
+    upsertRecord(state.app.voiceNotes, note);
+    saveAppState({ syncCloud: false });
+    renderVoiceNotes();
+
+    await persistEntityToCloud({
+      lockKey: `voice:${note.id}`,
+      entity: "voice",
+      record: note,
+      messageEl: els.voiceActionMessage,
+      button: els.saveVoiceNoteBtn,
+      localSuccessMessage: "음성 메모를 저장했습니다",
+    });
+  });
+}
+
+function renderVoiceNotes() {
+  if (!window.VoiceRecorder || !els.voiceNoteList) return;
+
+  const notes = [...(state.app.voiceNotes || [])]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  window.VoiceRecorder.renderVoiceNoteList(
+    els.voiceNoteList,
+    notes,
+    "저장된 음성 메모가 없습니다. 녹음 후 텍스트를 저장해보세요."
+  );
+}
+
+function renderQuestionBank() {
+  if (!window.QuestionBank || !els.questionList) return;
+
+  const filtered = window.QuestionBank.filterQuestions(state.app.questionBank || [], {
+    year: els.questionFilterYear.value,
+    type: els.questionFilterType.value,
+  });
+
+  window.QuestionBank.renderQuestionList(
+    els.questionList,
+    filtered,
+    "조건에 맞는 문제가 없습니다. 새 문제를 등록해보세요.",
+    { currentUserId: window.SupabaseSync?.getUser?.()?.id || "" }
+  );
+
+  window.QuestionBank.renderDrawnQuestion(els.drawnQuestionResult, state.drawnQuestion);
+}
+
+function getDefaultStudyGoals() {
+  return {
+    weeklyTarget: 5,
+  };
+}
+
+function normalizeQuestionBank(list) {
+  if (!Array.isArray(list) || !window.QuestionBank) return [];
+  return list.map((item) => window.QuestionBank.normalizeQuestion(item)).filter((item) => item.id && item.title);
+}
+
+function normalizeAnswerTemplates(list) {
+  if (!Array.isArray(list) || !window.AnswerTemplates) return [];
+  return list
+    .map((item) => window.AnswerTemplates.normalizeTemplate(item))
+    .filter((item) => item.id && item.title && item.content);
+}
+
+function normalizeVoiceNotes(list) {
+  if (!Array.isArray(list) || !window.VoiceRecorder) return [];
+  return list
+    .map((item) => window.VoiceRecorder.normalizeVoiceNote(item))
+    .filter((item) => item.id && item.transcript);
 }
 
 function loadAppState() {
@@ -83,18 +540,29 @@ function loadAppState() {
     feedbackRecords: [],
     practiceRecords: [],
     randomOrderHistory: [],
+    questionBank: [],
+    answerTemplates: [],
+    voiceNotes: [],
+    studyGoals: getDefaultStudyGoals(),
   };
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyState;
     const parsed = JSON.parse(raw);
+    const weeklyTarget = Number(parsed?.studyGoals?.weeklyTarget);
     return {
       ...emptyState,
       ...parsed,
       feedbackRecords: Array.isArray(parsed.feedbackRecords) ? parsed.feedbackRecords : [],
       practiceRecords: Array.isArray(parsed.practiceRecords) ? parsed.practiceRecords : [],
       randomOrderHistory: Array.isArray(parsed.randomOrderHistory) ? parsed.randomOrderHistory : [],
+      questionBank: normalizeQuestionBank(parsed.questionBank),
+      answerTemplates: normalizeAnswerTemplates(parsed.answerTemplates),
+      voiceNotes: normalizeVoiceNotes(parsed.voiceNotes),
+      studyGoals: {
+        weeklyTarget: Number.isFinite(weeklyTarget) && weeklyTarget >= 1 ? Math.min(70, Math.round(weeklyTarget)) : 5,
+      },
     };
   } catch (error) {
     console.error("앱 데이터 로드 실패:", error);
@@ -127,12 +595,517 @@ function loadTimerState() {
   }
 }
 
-function saveAppState() {
+function saveAppState({ syncCloud = true } = {}) {
+  // 1순위: 로컬 저장 (데이터 손실 방지)
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.app));
+  if (syncCloud) queueCloudSync();
 }
 
-function saveTimerState() {
+function saveTimerState({ syncCloud = true } = {}) {
   localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state.timer));
+  if (syncCloud) queueCloudSync();
+}
+
+function queueCloudSync() {
+  if (!window.SupabaseSync?.isReady()) return;
+  window.SupabaseSync.schedulePush(state.app, state.timer);
+  if (els.syncStatusText) els.syncStatusText.textContent = "클라우드 동기화 예약됨...";
+}
+
+const saveLocks = new Set();
+
+function getSubmitButton(form) {
+  return form?.querySelector('button[type="submit"]') || null;
+}
+
+async function persistEntityToCloud({
+  lockKey,
+  entity,
+  record,
+  messageEl,
+  button,
+  localSuccessMessage,
+}) {
+  // 중복 클릭/중복 저장 방지
+  if (saveLocks.has(lockKey)) return { skipped: true };
+  saveLocks.add(lockKey);
+
+  const originalText = button?.textContent || "";
+  if (button) {
+    button.disabled = true;
+    button.textContent = "저장 중...";
+  }
+
+  try {
+    if (!window.SupabaseSync?.isReady()) {
+      showMessage(
+        messageEl,
+        `${localSuccessMessage} (로컬 저장 완료 · 로그인 시 클라우드에도 저장됩니다)`,
+        "success"
+      );
+      return { localOnly: true };
+    }
+
+    showMessage(messageEl, "클라우드에 저장하는 중...", "");
+    await window.SupabaseSync.saveEntity(entity, record);
+    // 저장 직후 기존 목록/화면 갱신
+    if (window.SupabaseSync.sortAppDataNewestFirst) {
+      state.app = window.SupabaseSync.sortAppDataNewestFirst(state.app);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.app));
+    }
+    renderAll();
+    if (els.syncStatusText) {
+      els.syncStatusText.textContent = `DB 저장 완료 · ${new Date().toLocaleTimeString("ko-KR")}`;
+    }
+    showMessage(messageEl, `${localSuccessMessage} · 클라우드 저장 성공`, "success");
+    return { saved: true };
+  } catch (error) {
+    if (els.syncStatusText) {
+      els.syncStatusText.textContent = `DB 저장 실패 · ${error.message || ""}`;
+    }
+    showMessage(
+      messageEl,
+      `로컬에는 저장되었습니다. 클라우드 저장 실패: ${error.message || "알 수 없는 오류"}`,
+      "error"
+    );
+    return { error: true };
+  } finally {
+    saveLocks.delete(lockKey);
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+}
+
+async function deleteEntityLocalAndCloud({
+  lockKey,
+  entity,
+  id,
+  localDelete,
+  confirmMessage,
+}) {
+  if (saveLocks.has(lockKey)) return;
+  if (!confirm(confirmMessage)) return;
+
+  saveLocks.add(lockKey);
+  try {
+    localDelete();
+    saveAppState({ syncCloud: false });
+
+    if (window.SupabaseSync?.isReady()) {
+      await window.SupabaseSync.deleteEntity(entity, id);
+      if (els.syncStatusText) {
+        els.syncStatusText.textContent = `DB 삭제 완료 · ${new Date().toLocaleTimeString("ko-KR")}`;
+      }
+    } else {
+      queueCloudSync();
+    }
+
+    renderAll();
+  } catch (error) {
+    // 로컬은 이미 삭제됨. 전체 동기화로 클라우드를 맞추도록 예약
+    queueCloudSync();
+    alert(`로컬에서는 삭제되었습니다. 클라우드 삭제 중 오류: ${error.message || "알 수 없는 오류"}`);
+    renderAll();
+  } finally {
+    saveLocks.delete(lockKey);
+  }
+}
+
+function getEmptyAppState() {
+  return {
+    feedbackRecords: [],
+    practiceRecords: [],
+    randomOrderHistory: [],
+    questionBank: [],
+    answerTemplates: [],
+    voiceNotes: [],
+    studyGoals: getDefaultStudyGoals(),
+  };
+}
+
+function getDefaultTimerState() {
+  return {
+    presetKey: "lesson",
+    stage1Minutes: 15,
+    stage2Minutes: 15,
+    continuousMode: false,
+    currentStage: 1,
+    status: "idle",
+    remainingMs: 15 * 60 * 1000,
+    targetEndTime: null,
+    pausedAt: null,
+    alertedForStage: null,
+  };
+}
+
+function applyCloudSnapshot(appData = {}, timerData = {}) {
+  const sorted = window.SupabaseSync?.sortAppDataNewestFirst
+    ? window.SupabaseSync.sortAppDataNewestFirst(appData)
+    : appData;
+  const weeklyTarget = Number(sorted.studyGoals?.weeklyTarget);
+
+  state.app = {
+    feedbackRecords: Array.isArray(sorted.feedbackRecords) ? sorted.feedbackRecords : [],
+    practiceRecords: Array.isArray(sorted.practiceRecords) ? sorted.practiceRecords : [],
+    randomOrderHistory: Array.isArray(sorted.randomOrderHistory) ? sorted.randomOrderHistory : [],
+    questionBank: normalizeQuestionBank(sorted.questionBank),
+    answerTemplates: normalizeAnswerTemplates(sorted.answerTemplates),
+    voiceNotes: normalizeVoiceNotes(sorted.voiceNotes),
+    studyGoals: {
+      weeklyTarget: Number.isFinite(weeklyTarget) && weeklyTarget >= 1
+        ? Math.min(70, Math.round(weeklyTarget))
+        : 5,
+    },
+  };
+
+  state.timer = { ...getDefaultTimerState(), ...(timerData || {}) };
+  state.drawnQuestion = null;
+  state.selectedTemplate = null;
+
+  // 새로고침 후에도 유지되도록 로컬에도 반영
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.app));
+  localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state.timer));
+
+  const user = window.SupabaseSync?.getUser?.();
+  if (user?.id) localStorage.setItem(CLOUD_USER_KEY, user.id);
+
+  renderAll();
+  syncTimerControlsFromPreset();
+}
+
+function resetToGuestState() {
+  state.app = getEmptyAppState();
+  state.timer = getDefaultTimerState();
+  state.drawnQuestion = null;
+  state.selectedTemplate = null;
+  localStorage.removeItem(CLOUD_USER_KEY);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.app));
+  localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state.timer));
+  renderAll();
+  syncTimerControlsFromPreset();
+}
+
+let cloudLoadPromise = null;
+
+async function loadUserCloudData({ quiet = false } = {}) {
+  if (!window.SupabaseSync?.isReady()) {
+    if (!quiet) showMessage(els.authMessage, "로그인이 필요합니다.", "error");
+    return { ok: false, reason: "not-ready" };
+  }
+
+  // 로그인/세션복구 중복 호출 방지
+  if (cloudLoadPromise) return cloudLoadPromise;
+
+  cloudLoadPromise = (async () => {
+    if (!quiet) {
+      showMessage(els.authMessage, "클라우드 데이터를 불러오는 중...", "");
+      if (els.syncStatusText) els.syncStatusText.textContent = "불러오는 중...";
+    }
+
+    try {
+      const remote = await window.SupabaseSync.pullCloudData();
+      applyCloudSnapshot(remote.app_data || {}, remote.timer_data || {});
+
+      if (remote.source === "snapshot" && !remote.empty) {
+        try {
+          await window.SupabaseSync.pushCloudData(state.app, state.timer);
+        } catch (migrateError) {
+          console.warn("스냅샷 마이그레이션 실패:", migrateError);
+        }
+      }
+
+      const count = window.SupabaseSync.countNormalizedRecords?.(state.app) || 0;
+      if (remote.empty || count === 0) {
+        if (!quiet) {
+          showMessage(els.authMessage, "저장된 클라우드 데이터가 없습니다. 새 기록을 저장해보세요.", "success");
+        }
+        if (els.syncStatusText) els.syncStatusText.textContent = "클라우드 데이터 없음";
+        return { ok: true, empty: true };
+      }
+
+      if (!quiet) {
+        showMessage(
+          els.authMessage,
+          `내 클라우드 데이터를 불러왔습니다. (연습 ${state.app.practiceRecords.length} · 문제 ${state.app.questionBank.length} · 템플릿 ${state.app.answerTemplates.length})`,
+          "success"
+        );
+      }
+      if (els.syncStatusText) {
+        els.syncStatusText.textContent = `불러오기 완료 · ${new Date().toLocaleTimeString("ko-KR")}`;
+      }
+      return { ok: true, empty: false, count };
+    } catch (error) {
+      if (!quiet) {
+        showMessage(els.authMessage, error.message || "클라우드 불러오기에 실패했습니다.", "error");
+      }
+      if (els.syncStatusText) {
+        els.syncStatusText.textContent = `불러오기 실패 · ${error.message || ""}`;
+      }
+      return { ok: false, error: true, message: error.message };
+    } finally {
+      cloudLoadPromise = null;
+    }
+  })();
+
+  return cloudLoadPromise;
+}
+
+function clearAuthPassword() {
+  // 비밀번호는 앱/localStorage에 저장하지 않고, 사용 직후 입력값을 비웁니다.
+  if (els.authPassword) els.authPassword.value = "";
+}
+
+let authFormMode = "signin";
+
+function setAuthVerifyNotice(visible, message = "") {
+  if (!els.authVerifyNotice) return;
+  els.authVerifyNotice.classList.toggle("hidden", !visible);
+  if (els.authVerifyText && message) {
+    els.authVerifyText.textContent = message;
+  }
+}
+
+function setAuthFormOpen(open, mode = authFormMode) {
+  authFormMode = mode;
+  els.authForm?.classList.toggle("hidden", !open);
+  els.authTriggerRow?.classList.toggle("hidden", open);
+  if (els.authSubmitBtn) {
+    els.authSubmitBtn.textContent = mode === "signup" ? "회원가입" : "로그인";
+  }
+  if (open) {
+    els.authEmail?.focus();
+  }
+}
+
+function closeAuthForm() {
+  setAuthFormOpen(false, authFormMode);
+  clearAuthPassword();
+}
+
+function updateAuthUi(user, configured) {
+  if (!els.authGuestPanel && !els.authSignedInActions) return;
+
+  if (!configured) {
+    els.authGuestPanel?.classList.remove("hidden");
+    els.authSignedInActions?.classList.add("hidden");
+    els.authForm?.classList.add("hidden");
+    els.authTriggerRow?.classList.remove("hidden");
+    if (els.authShowLoginBtn) els.authShowLoginBtn.disabled = true;
+    if (els.authShowSignUpBtn) els.authShowSignUpBtn.disabled = true;
+    setAuthVerifyNotice(false);
+    if (els.authStatusText) {
+      els.authStatusText.textContent = ".env에 SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY를 넣고 서버를 재시작하세요.";
+    }
+    if (els.authUserChip) els.authUserChip.textContent = "게스트";
+    if (els.syncStatusText) els.syncStatusText.textContent = "Supabase 미설정";
+    return;
+  }
+
+  if (els.authShowLoginBtn) els.authShowLoginBtn.disabled = false;
+  if (els.authShowSignUpBtn) els.authShowSignUpBtn.disabled = false;
+
+  if (user) {
+    const display = window.SupabaseSync?.getUserDisplay?.(user) || {
+      email: user.email || user.id,
+      confirmedLabel: "로그인됨",
+      lastSignIn: "",
+      id: user.id,
+    };
+
+    els.authGuestPanel?.classList.add("hidden");
+    els.authSignedInActions?.classList.remove("hidden");
+    closeAuthForm();
+    setAuthVerifyNotice(false);
+
+    if (els.authStatusText) {
+      els.authStatusText.textContent = "로그인됨 · 세션이 유지되며 변경 시 자동 업로드됩니다.";
+    }
+    if (els.authUserEmail) els.authUserEmail.textContent = display.email;
+    if (els.authUserMeta) {
+      els.authUserMeta.textContent = `${display.confirmedLabel} · 최근 로그인 ${display.lastSignIn || "-"}`;
+    }
+    if (els.authUserId) els.authUserId.textContent = `사용자 ID: ${display.id}`;
+    if (els.authUserChip) {
+      els.authUserChip.textContent = display.email;
+      els.authUserChip.title = display.id;
+    }
+    if (els.syncStatusText) els.syncStatusText.textContent = "동기화 준비 완료";
+  } else {
+    els.authGuestPanel?.classList.remove("hidden");
+    els.authSignedInActions?.classList.add("hidden");
+    closeAuthForm();
+    if (els.authStatusText) {
+      els.authStatusText.textContent = "이메일로 로그인하면 데이터가 동기화됩니다.";
+    }
+    if (els.authUserChip) els.authUserChip.textContent = "게스트";
+    if (els.authUserEmail) els.authUserEmail.textContent = "";
+    if (els.authUserMeta) els.authUserMeta.textContent = "";
+    if (els.authUserId) els.authUserId.textContent = "";
+    if (els.syncStatusText) els.syncStatusText.textContent = "로그인 필요";
+  }
+}
+
+async function initializeCloudSync() {
+  if (!window.SupabaseSync) {
+    updateAuthUi(null, false);
+    return;
+  }
+
+  try {
+    const result = await window.SupabaseSync.init();
+    updateAuthUi(result.user || null, Boolean(result.configured));
+
+    if (result.configured && result.user) {
+      showMessage(els.authMessage, "세션 복구됨 · 내 데이터를 불러오는 중...", "");
+      await loadUserCloudData({ quiet: false });
+    } else if (!result.configured) {
+      showMessage(els.authMessage, "", "");
+    }
+  } catch (error) {
+    updateAuthUi(null, false);
+    showMessage(els.authMessage, error.message || "클라우드 초기화에 실패했습니다.", "error");
+  }
+
+  window.addEventListener("supabase-auth-changed", async (event) => {
+    const user = event.detail?.user || null;
+    updateAuthUi(user, true);
+
+    if (user) {
+      await loadUserCloudData({ quiet: false });
+    } else {
+      resetToGuestState();
+      showMessage(els.authMessage, "", "");
+    }
+  });
+
+  window.addEventListener("supabase-sync-status", (event) => {
+    const detail = event.detail || {};
+    if (!els.syncStatusText) return;
+    if (detail.status === "saved") {
+      els.syncStatusText.textContent = `클라우드 저장 완료 · ${new Date(detail.at).toLocaleTimeString("ko-KR")}`;
+    } else if (detail.status === "error") {
+      els.syncStatusText.textContent = `동기화 실패 · ${detail.message || ""}`;
+    }
+  });
+}
+
+function bindCloudAuth() {
+  if (!els.authForm || !window.SupabaseSync) return;
+
+  const setBusy = (busy) => {
+    if (els.authSubmitBtn) els.authSubmitBtn.disabled = busy;
+    if (els.authShowLoginBtn) els.authShowLoginBtn.disabled = busy;
+    if (els.authShowSignUpBtn) els.authShowSignUpBtn.disabled = busy;
+    if (els.authCancelBtn) els.authCancelBtn.disabled = busy;
+    if (els.authSignOutBtn) els.authSignOutBtn.disabled = busy;
+  };
+
+  els.authShowLoginBtn?.addEventListener("click", () => {
+    setAuthFormOpen(true, "signin");
+    showMessage(els.authMessage, "", "");
+  });
+
+  els.authShowSignUpBtn?.addEventListener("click", () => {
+    setAuthFormOpen(true, "signup");
+    showMessage(els.authMessage, "", "");
+  });
+
+  els.authCancelBtn?.addEventListener("click", () => {
+    closeAuthForm();
+    showMessage(els.authMessage, "", "");
+    setAuthVerifyNotice(false);
+  });
+
+  els.authForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    const email = els.authEmail.value.trim();
+    const password = els.authPassword.value;
+
+    try {
+      if (authFormMode === "signup") {
+        const result = await window.SupabaseSync.signUp(email, password);
+        clearAuthPassword();
+
+        if (result.alreadyRegistered) {
+          setAuthVerifyNotice(false);
+          showMessage(els.authMessage, "이미 가입된 이메일입니다. 로그인해주세요.", "error");
+          setAuthFormOpen(true, "signin");
+          return;
+        }
+
+        if (result.needsEmailVerification) {
+          updateAuthUi(null, true);
+          setAuthFormOpen(true, "signin");
+          setAuthVerifyNotice(
+            true,
+            `${email} 으로 인증 메일을 보냈습니다. 메일함(스팸함 포함)에서 링크를 누른 뒤 로그인해주세요.`
+          );
+          showMessage(els.authMessage, "회원가입 완료 · 이메일 인증 후 로그인하세요.", "success");
+          return;
+        }
+
+        setAuthVerifyNotice(false);
+        updateAuthUi(window.SupabaseSync.getUser(), true);
+        showMessage(els.authMessage, "회원가입과 로그인이 완료되었습니다.", "success");
+        await loadUserCloudData({ quiet: false });
+        return;
+      }
+
+      await window.SupabaseSync.signIn(email, password);
+      clearAuthPassword();
+      setAuthVerifyNotice(false);
+      updateAuthUi(window.SupabaseSync.getUser(), true);
+      showMessage(els.authMessage, "로그인되었습니다. 내 데이터를 불러옵니다...", "success");
+      await loadUserCloudData({ quiet: false });
+    } catch (error) {
+      clearAuthPassword();
+      const message = error.message || (authFormMode === "signup" ? "회원가입에 실패했습니다." : "로그인에 실패했습니다.");
+      if (message.includes("이메일 인증")) {
+        setAuthVerifyNotice(true, message);
+      }
+      showMessage(els.authMessage, message, "error");
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  els.authSignOutBtn.addEventListener("click", async () => {
+    setBusy(true);
+    try {
+      await window.SupabaseSync.signOut();
+      clearAuthPassword();
+      setAuthVerifyNotice(false);
+      updateAuthUi(null, true);
+    } catch (error) {
+      showMessage(els.authMessage, error.message || "로그아웃에 실패했습니다.", "error");
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  els.cloudPushBtn.addEventListener("click", async () => {
+    try {
+      await window.SupabaseSync.pushCloudData(state.app, state.timer);
+      showMessage(els.authMessage, "현재 데이터를 클라우드에 업로드했습니다.", "success");
+      if (els.syncStatusText) {
+        els.syncStatusText.textContent = `수동 업로드 완료 · ${new Date().toLocaleTimeString("ko-KR")}`;
+      }
+    } catch (error) {
+      showMessage(els.authMessage, error.message || "업로드에 실패했습니다.", "error");
+    }
+  });
+
+  els.cloudPullBtn.addEventListener("click", async () => {
+    if (!window.SupabaseSync?.isReady()) {
+      showMessage(els.authMessage, "로그인이 필요합니다.", "error");
+      return;
+    }
+    if (!confirm("클라우드(내 계정) 데이터로 현재 화면을 새로고침할까요?")) return;
+    await loadUserCloudData({ quiet: false });
+  });
 }
 
 function setTodayChip() {
@@ -162,11 +1135,23 @@ function bindNavigation() {
 
     button.classList.add("active");
     document.getElementById(sectionId).classList.add("active");
-    els.pageTitle.textContent = button.textContent;
   });
 }
 
+function setOrderDrawOpen(open) {
+  els.orderDrawPanel?.classList.toggle("hidden", !open);
+  els.orderToggleBtn?.classList.toggle("is-active", open);
+  if (els.orderToggleBtn) {
+    els.orderToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+}
+
 function bindRandomOrder() {
+  els.orderToggleBtn?.addEventListener("click", () => {
+    const willOpen = els.orderDrawPanel?.classList.contains("hidden");
+    setOrderDrawOpen(Boolean(willOpen));
+  });
+  els.orderCloseBtn?.addEventListener("click", () => setOrderDrawOpen(false));
   els.participantCount.addEventListener("change", renderParticipantInputs);
   els.drawOrderBtn.addEventListener("click", drawRandomOrder);
   els.redrawOrderBtn.addEventListener("click", drawRandomOrder);
@@ -211,15 +1196,32 @@ function drawRandomOrder() {
     names,
     order: shuffled,
   }];
-  saveAppState();
+  saveAppState({ syncCloud: false });
   renderOrderResults();
-  showMessage(els.orderMessage, "발표 순서가 무작위로 배정되었습니다.", "success");
+
+  (async () => {
+    if (!window.SupabaseSync?.isReady()) {
+      showMessage(els.orderMessage, "발표 순서가 배정되었습니다. (로컬 저장)", "success");
+      return;
+    }
+    try {
+      showMessage(els.orderMessage, "추첨 결과를 클라우드에 저장하는 중...", "");
+      await window.SupabaseSync.saveRandomOrderHistory(state.app.randomOrderHistory);
+      showMessage(els.orderMessage, "발표 순서가 배정되었고 클라우드에 저장되었습니다.", "success");
+    } catch (error) {
+      showMessage(
+        els.orderMessage,
+        `로컬 저장 완료 · 클라우드 실패: ${error.message || "오류"}`,
+        "error"
+      );
+    }
+  })();
 }
 
 function renderOrderResults() {
   const latest = state.app.randomOrderHistory[0];
   if (!latest) {
-    renderEmptyState(els.orderResults, "아직 추첨 결과가 없습니다. 이름을 입력한 뒤 추첨을 진행해보세요.");
+    renderEmptyState(els.orderResults, "이름을 입력한 뒤 추첨을 진행해보세요.");
     return;
   }
 
@@ -249,11 +1251,20 @@ function bindTimer() {
   });
 
   els.timerStartBtn.addEventListener("click", startTimer);
-  els.timerPauseBtn.addEventListener("click", pauseTimer);
-  els.timerResumeBtn.addEventListener("click", resumeTimer);
+  els.timerPauseResumeBtn.addEventListener("click", togglePauseResume);
   els.timerResetBtn.addEventListener("click", () => resetTimer(true));
   els.timerNextBtn.addEventListener("click", moveToNextStage);
   document.addEventListener("visibilitychange", renderTimer);
+}
+
+function togglePauseResume() {
+  if (state.timer.status === "running") {
+    pauseTimer();
+    return;
+  }
+  if (state.timer.status === "paused") {
+    resumeTimer();
+  }
 }
 
 function syncTimerControlsFromPreset() {
@@ -420,6 +1431,12 @@ function renderTimer() {
   };
 
   els.timerStatus.textContent = statusText[state.timer.status] || "대기 중";
+
+  if (els.timerPauseResumeBtn) {
+    const isPaused = state.timer.status === "paused";
+    els.timerPauseResumeBtn.textContent = isPaused ? "재시작" : "일시정지";
+    els.timerPauseResumeBtn.disabled = !["running", "paused"].includes(state.timer.status);
+  }
 }
 
 function beep() {
@@ -447,7 +1464,7 @@ function beep() {
 }
 
 function bindPractice() {
-  els.practiceForm.addEventListener("submit", (event) => {
+  els.practiceForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const record = {
@@ -469,10 +1486,19 @@ function bindPractice() {
     }
 
     upsertRecord(state.app.practiceRecords, record);
-    saveAppState();
-    resetPracticeForm();
+    saveAppState({ syncCloud: false });
     renderAll();
-    showMessage(els.practiceFormMessage, "연습 기록을 저장했습니다.", "success");
+
+    await persistEntityToCloud({
+      lockKey: `practice:${record.id}`,
+      entity: "practice",
+      record,
+      messageEl: els.practiceFormMessage,
+      button: getSubmitButton(els.practiceForm),
+      localSuccessMessage: "연습 기록을 저장했습니다",
+    });
+
+    resetPracticeForm();
   });
 
   els.practiceResetBtn.addEventListener("click", resetPracticeForm);
@@ -650,11 +1676,22 @@ function bindBackupRestore() {
         throw new Error("백업 형식이 아닙니다.");
       }
 
+      const restoredWeeklyTarget = Number(parsed.appData.studyGoals?.weeklyTarget);
       state.app = {
         feedbackRecords: Array.isArray(parsed.appData.feedbackRecords) ? parsed.appData.feedbackRecords : [],
         practiceRecords: Array.isArray(parsed.appData.practiceRecords) ? parsed.appData.practiceRecords : [],
         randomOrderHistory: Array.isArray(parsed.appData.randomOrderHistory) ? parsed.appData.randomOrderHistory : [],
+        questionBank: normalizeQuestionBank(parsed.appData.questionBank),
+        answerTemplates: normalizeAnswerTemplates(parsed.appData.answerTemplates),
+        voiceNotes: normalizeVoiceNotes(parsed.appData.voiceNotes),
+        studyGoals: {
+          weeklyTarget: Number.isFinite(restoredWeeklyTarget) && restoredWeeklyTarget >= 1
+            ? Math.min(70, Math.round(restoredWeeklyTarget))
+            : 5,
+        },
       };
+      state.drawnQuestion = null;
+      state.selectedTemplate = null;
 
       state.timer = { ...loadTimerState(), ...parsed.timerData };
       saveAppState();
@@ -669,48 +1706,26 @@ function bindBackupRestore() {
   });
 }
 
-function renderDashboard() {
+function renderLearningProgress() {
+  if (!els.dashboardHighlights) return;
+
   const practiceRecords = [...state.app.practiceRecords]
     .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
 
-  const lessonCount = practiceRecords.filter((record) => record.type === "수업실연").length;
-  const interviewCount = practiceRecords.filter((record) => record.type === "심층면접").length;
-  const englishCount = practiceRecords.filter((record) => record.type === "영어").length;
-  const pastExamCount = practiceRecords.filter((record) => record.problemType === "기출문제").length;
-  const expectedCount = practiceRecords.filter((record) => record.problemType === "예상문제").length;
   const presentationDone = practiceRecords.filter((record) => record.presentationCompleted).length;
-
-  els.totalPracticeCount.textContent = String(practiceRecords.length);
-  els.lessonPracticeCount.textContent = String(lessonCount);
-  els.interviewPracticeCount.textContent = String(interviewCount);
-  els.englishPracticeCount.textContent = String(englishCount);
-  els.problemTypeSummary.textContent = `${pastExamCount} / ${expectedCount}`;
-  els.presentationCompleteCount.textContent = String(presentationDone);
-
-  const recentPracticeNotes = [...practiceRecords]
-    .slice(0, 3);
-
-  if (!recentPracticeNotes.length) {
-    renderEmptyState(els.recentFeedbackList, "아직 저장된 연습 기록이 없습니다.");
-  } else {
-    els.recentFeedbackList.innerHTML = "";
-    recentPracticeNotes.forEach((record) => {
-      const item = document.createElement("div");
-      item.className = "feedback-summary";
-      item.innerHTML = `
-        <div class="record-meta">
-          <span class="record-badge">${escapeHtml(record.date)}</span>
-          <span class="record-badge">${escapeHtml(record.type)}</span>
-        </div>
-        <p><strong>${escapeHtml(record.title)}</strong></p>
-        <p>${truncateText(record.memo || "추가 메모가 없습니다.", 90)}</p>
-      `;
-      els.recentFeedbackList.appendChild(item);
-    });
-  }
+  const weeklyTarget = state.app.studyGoals?.weeklyTarget || 5;
+  const weeklyDone = window.DashboardStats
+    ? window.DashboardStats.getWeeklyDoneCount(practiceRecords)
+    : 0;
+  const goalPercent = practiceRecords.length
+    ? Math.round((presentationDone / practiceRecords.length) * 100)
+    : 0;
 
   const highlights = [
-    `발표 완료율: ${practiceRecords.length ? Math.round((presentationDone / practiceRecords.length) * 100) : 0}%`,
+    `전체 연습: ${practiceRecords.length}회`,
+    `발표 완료율: ${goalPercent}%`,
+    `이번 주 학습량: ${weeklyDone}회`,
+    `주간 목표 달성률: ${Math.min(100, Math.round((weeklyDone / Math.max(1, weeklyTarget)) * 100))}%`,
     `메모 작성 기록: ${practiceRecords.filter((record) => record.memo).length}건`,
     `최근 연습 유형: ${practiceRecords[0]?.type || "기록 없음"}`,
     `최근 연습일: ${practiceRecords[0]?.date || "기록 없음"}`,
@@ -726,8 +1741,11 @@ function renderAll() {
   renderOrderResults();
   renderTimer();
   renderPracticeList();
+  renderQuestionBank();
+  renderAnswerTemplates();
+  renderVoiceNotes();
   renderCalendar();
-  renderDashboard();
+  renderLearningProgress();
 }
 
 document.addEventListener("click", (event) => {
@@ -752,10 +1770,133 @@ document.addEventListener("click", (event) => {
   }
 
   if (action === "delete-practice") {
-    if (!confirm("이 연습 기록을 삭제할까요?")) return;
-    state.app.practiceRecords = state.app.practiceRecords.filter((item) => item.id !== id);
-    saveAppState();
-    renderAll();
+    deleteEntityLocalAndCloud({
+      lockKey: `delete-practice:${id}`,
+      entity: "practice",
+      id,
+      confirmMessage: "이 연습 기록을 삭제할까요?",
+      localDelete: () => {
+        state.app.practiceRecords = state.app.practiceRecords.filter((item) => item.id !== id);
+      },
+    });
+  }
+
+  if (action === "edit-question") {
+    const question = state.app.questionBank.find((item) => item.id === id);
+    if (!question) return;
+    const currentUserId = window.SupabaseSync?.getUser?.()?.id || "";
+    if (!window.QuestionBank.isOwnQuestion(question, currentUserId)) {
+      showMessage(els.questionFormMessage, "다른 사용자가 등록한 문제는 수정할 수 없습니다.", "error");
+      return;
+    }
+    els.questionId.value = question.id;
+    els.questionYear.value = question.year;
+    els.questionType.value = question.type;
+    els.questionProblemType.value = question.problemType;
+    els.questionTitle.value = question.title;
+    els.questionPrompt.value = question.prompt;
+    els.questionMemo.value = question.memo || "";
+    document.querySelector('[data-section="question-bank"]').click();
+    showMessage(els.questionFormMessage, "수정할 문제를 불러왔습니다.", "success");
+  }
+
+  if (action === "draw-question") {
+    const question = state.app.questionBank.find((item) => item.id === id);
+    if (!question) return;
+    state.drawnQuestion = question;
+    window.QuestionBank.renderDrawnQuestion(els.drawnQuestionResult, question);
+    document.querySelector('[data-section="question-bank"]').click();
+    showMessage(els.drawQuestionMessage, "선택한 문제를 출제했습니다.", "success");
+  }
+
+  if (action === "delete-question") {
+    const question = state.app.questionBank.find((item) => item.id === id);
+    const currentUserId = window.SupabaseSync?.getUser?.()?.id || "";
+    if (question && !window.QuestionBank.isOwnQuestion(question, currentUserId)) {
+      alert("다른 사용자가 등록한 문제는 삭제할 수 없습니다.");
+      return;
+    }
+    deleteEntityLocalAndCloud({
+      lockKey: `delete-question:${id}`,
+      entity: "question",
+      id,
+      confirmMessage: "이 문제를 삭제할까요?",
+      localDelete: () => {
+        state.app.questionBank = state.app.questionBank.filter((item) => item.id !== id);
+        if (state.drawnQuestion?.id === id) state.drawnQuestion = null;
+      },
+    });
+  }
+
+  if (action === "select-template") {
+    const template = state.app.answerTemplates.find((item) => item.id === id);
+    if (!template) return;
+    state.selectedTemplate = template;
+    window.AnswerTemplates.renderTemplatePreview(els.selectedTemplatePreview, template);
+    document.querySelector('[data-section="answer-templates"]').click();
+    showMessage(els.templateActionMessage, "템플릿을 선택했습니다.", "success");
+  }
+
+  if (action === "edit-template") {
+    const template = state.app.answerTemplates.find((item) => item.id === id);
+    if (!template) return;
+    els.templateId.value = template.id;
+    els.templateTitle.value = template.title;
+    els.templateCategory.value = template.category;
+    els.templateExamType.value = template.examType;
+    els.templateTags.value = template.tags || "";
+    els.templateContent.value = template.content;
+    els.templateMemo.value = template.memo || "";
+    state.selectedTemplate = template;
+    document.querySelector('[data-section="answer-templates"]').click();
+    renderAnswerTemplates();
+    showMessage(els.templateFormMessage, "수정할 템플릿을 불러왔습니다.", "success");
+  }
+
+  if (action === "delete-template") {
+    deleteEntityLocalAndCloud({
+      lockKey: `delete-template:${id}`,
+      entity: "template",
+      id,
+      confirmMessage: "이 답변 템플릿을 삭제할까요?",
+      localDelete: () => {
+        state.app.answerTemplates = state.app.answerTemplates.filter((item) => item.id !== id);
+        if (state.selectedTemplate?.id === id) state.selectedTemplate = null;
+      },
+    });
+  }
+
+  if (action === "load-voice-note") {
+    const note = state.app.voiceNotes.find((item) => item.id === id);
+    if (!note) return;
+    els.voiceTitle.value = note.title;
+    els.voiceExamType.value = note.examType;
+    els.voiceTranscript.value = note.transcript;
+    state.voiceDurationMs = note.durationMs || 0;
+    els.voiceTimerDisplay.textContent = window.VoiceRecorder.formatDuration(note.durationMs || 0);
+    document.querySelector('[data-section="voice-recorder"]').click();
+    showMessage(els.voiceActionMessage, "음성 메모를 불러왔습니다.", "success");
+  }
+
+  if (action === "send-voice-note-ai") {
+    const note = state.app.voiceNotes.find((item) => item.id === id);
+    if (!note) return;
+    if (els.aiExamType) els.aiExamType.value = note.examType || "심층면접";
+    if (els.aiQuestion) els.aiQuestion.value = note.title || "음성으로 연습한 면접 답변";
+    if (els.aiAnswer) els.aiAnswer.value = note.transcript;
+    document.querySelector('[data-section="ai-feedback"]').click();
+  }
+
+  if (action === "delete-voice-note") {
+    deleteEntityLocalAndCloud({
+      lockKey: `delete-voice:${id}`,
+      entity: "voice",
+      id,
+      confirmMessage: "이 음성 메모를 삭제할까요?",
+      localDelete: () => {
+        state.app.voiceNotes = state.app.voiceNotes.filter((item) => item.id !== id);
+      },
+    });
   }
 
 });

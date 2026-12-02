@@ -6,23 +6,25 @@
   <title>면접 스터디</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Pretendard:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Outfit:wght@700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="pixel-sparkles" aria-hidden="true"></div>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
-        <div>
-          <h1>면접 스터디</h1>
-        </div>
+        <h1>면접 스터디</h1>
       </div>
 
       <nav class="nav-menu" id="navMenu">
         <button class="nav-link active" data-section="dashboard">대시보드</button>
-        <button class="nav-link" data-section="random-order">순서 추첨</button>
-        <button class="nav-link" data-section="timer">타이머</button>
         <button class="nav-link" data-section="records">기록 관리</button>
+        <button class="nav-link" data-section="question-bank">기출문제 은행</button>
+        <button class="nav-link" data-section="answer-templates">답변 템플릿</button>
+        <button class="nav-link" data-section="voice-recorder">음성 녹음</button>
+        <button class="nav-link" data-section="ai-feedback">AI 첨삭</button>
         <button class="nav-link" data-section="calendar">캘린더</button>
       </nav>
 
@@ -39,75 +41,61 @@
 
     <main class="main-content">
       <header class="topbar">
-        <div>
-          <h2 id="pageTitle">대시보드</h2>
+        <div class="topbar-auth">
+          <div id="authGuestPanel" class="auth-guest-panel">
+            <div class="auth-trigger-row" id="authTriggerRow">
+              <button type="button" id="authShowLoginBtn" class="primary-btn">로그인</button>
+              <button type="button" id="authShowSignUpBtn" class="secondary-btn">회원가입</button>
+              <p id="authStatusText" class="muted-text auth-status-inline">이메일로 로그인하면 데이터가 동기화됩니다.</p>
+            </div>
+            <form id="authForm" class="auth-form topbar-auth-form hidden" autocomplete="on">
+              <label>이메일
+                <input type="email" id="authEmail" name="email" placeholder="you@example.com" autocomplete="username" required>
+              </label>
+              <label>비밀번호
+                <input type="password" id="authPassword" name="password" placeholder="6자 이상" minlength="6" autocomplete="current-password" required>
+              </label>
+              <div class="inline-actions wrap">
+                <button type="submit" id="authSubmitBtn" class="primary-btn">로그인</button>
+                <button type="button" id="authCancelBtn" class="secondary-btn">닫기</button>
+              </div>
+            </form>
+            <div id="authVerifyNotice" class="auth-verify-notice hidden">
+              <strong>이메일 인증 안내</strong>
+              <p id="authVerifyText">가입하신 이메일로 인증 메일을 보냈습니다. 메일함(스팸함 포함)에서 링크를 확인한 뒤 로그인해주세요.</p>
+            </div>
+            <p id="authMessage" class="helper-text"></p>
+          </div>
+
+          <div id="authSignedInActions" class="auth-signed-in-top hidden">
+            <div class="user-chip" id="authUserChip">게스트</div>
+            <p id="authUserEmail" class="hidden"></p>
+            <p id="authUserMeta" class="muted-text auth-meta-inline"></p>
+            <p id="authUserId" class="hidden"></p>
+            <p id="syncStatusText" class="muted-text auth-meta-inline">동기화 대기</p>
+            <div class="inline-actions wrap">
+              <button type="button" id="cloudPullBtn" class="secondary-btn">불러오기</button>
+              <button type="button" id="cloudPushBtn" class="secondary-btn">업로드</button>
+              <button type="button" id="authSignOutBtn" class="secondary-btn">로그아웃</button>
+            </div>
+          </div>
         </div>
         <div class="today-chip" id="todayChip"></div>
       </header>
 
       <section id="dashboard" class="page-section active">
-        <div class="stats-grid">
-          <article class="card stat-card">
-            <p class="stat-label">전체 연습 횟수</p>
-            <strong id="totalPracticeCount">0</strong>
-          </article>
-          <article class="card stat-card">
-            <p class="stat-label">수업실연 연습</p>
-            <strong id="lessonPracticeCount">0</strong>
-          </article>
-          <article class="card stat-card">
-            <p class="stat-label">심층면접 연습</p>
-            <strong id="interviewPracticeCount">0</strong>
-          </article>
-          <article class="card stat-card">
-            <p class="stat-label">영어 연습</p>
-            <strong id="englishPracticeCount">0</strong>
-          </article>
-          <article class="card stat-card">
-            <p class="stat-label">기출/예상문제 횟수</p>
-            <strong id="problemTypeSummary">0 / 0</strong>
-          </article>
-          <article class="card stat-card">
-            <p class="stat-label">발표 완료 횟수</p>
-            <strong id="presentationCompleteCount">0</strong>
-          </article>
+        <div class="dashboard-toolbar">
+          <button type="button" id="orderToggleBtn" class="secondary-btn compact-btn order-toggle-btn">발표 순서 랜덤 추천</button>
         </div>
 
-        <div class="two-column">
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>최근 연습 메모</h3>
-                <p>최근 작성한 연습 기록 3건을 빠르게 확인합니다.</p>
-              </div>
-            </div>
-            <div id="recentFeedbackList" class="stack-list empty-state-host"></div>
-          </article>
+        <article class="card order-draw-card hidden" id="orderDrawPanel">
+          <div class="order-draw-top">
+            <button type="button" id="orderCloseBtn" class="secondary-btn compact-btn">닫기</button>
+          </div>
 
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>학습 진행 현황</h3>
-                <p>연습 기록을 바탕으로 현재 학습 흐름을 확인합니다.</p>
-              </div>
-            </div>
-            <div id="dashboardHighlights" class="highlight-list"></div>
-          </article>
-        </div>
-      </section>
-
-      <section id="random-order" class="page-section">
-        <div class="two-column">
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>발표 순서 랜덤 추첨</h3>
-                <p>인원 수를 선택하면 입력창이 자동으로 생성됩니다.</p>
-              </div>
-            </div>
-
-            <div class="form-grid">
-              <label>
+          <div class="order-draw-body">
+            <div class="order-draw-setup">
+              <label class="order-count-label">
                 참여 인원수
                 <select id="participantCount">
                   <option value="2">2명</option>
@@ -115,36 +103,28 @@
                   <option value="4">4명</option>
                 </select>
               </label>
+
+              <div id="participantInputs" class="dynamic-inputs"></div>
             </div>
 
-            <div id="participantInputs" class="dynamic-inputs"></div>
-
-            <div class="inline-actions">
-              <button id="drawOrderBtn" class="primary-btn">추첨하기</button>
-              <button id="redrawOrderBtn" class="secondary-btn">다시 추첨하기</button>
+            <div class="inline-actions order-draw-actions">
+              <button id="drawOrderBtn" class="primary-btn compact-btn">추첨하기</button>
+              <button id="redrawOrderBtn" class="secondary-btn compact-btn">다시 추첨하기</button>
             </div>
             <p id="orderMessage" class="helper-text"></p>
-          </article>
 
-          <article class="card">
-            <div class="section-header">
-              <div>
-                <h3>추첨 결과</h3>
-                <p>중복 없이 무작위 순서가 배정됩니다.</p>
-              </div>
+            <div class="order-draw-results">
+              <h4>추첨 결과</h4>
+              <div id="orderResults" class="rank-list empty-state-host"></div>
             </div>
-            <div id="orderResults" class="rank-list empty-state-host"></div>
-          </article>
-        </div>
-      </section>
+          </div>
+        </article>
 
-      <section id="timer" class="page-section">
-        <div class="three-column">
+        <div class="two-column dashboard-timer-grid">
           <article class="card timer-config-card">
             <div class="section-header">
               <div>
                 <h3>시험별 타이머</h3>
-                <p>단계별 진행 또는 연속 진행 모드를 선택할 수 있습니다.</p>
               </div>
             </div>
 
@@ -181,13 +161,12 @@
 
             <label class="toggle-row">
               <input type="checkbox" id="continuousMode">
-              <span>연속 진행 모드</span>
+              <span>연속 진행 모드 (구상+실연)</span>
             </label>
 
             <div class="inline-actions wrap">
               <button id="timerStartBtn" class="primary-btn">시작</button>
-              <button id="timerPauseBtn" class="secondary-btn">일시정지</button>
-              <button id="timerResumeBtn" class="secondary-btn">재시작</button>
+              <button id="timerPauseResumeBtn" class="secondary-btn">일시정지</button>
               <button id="timerResetBtn" class="secondary-btn">초기화</button>
               <button id="timerNextBtn" class="secondary-btn">다음 단계</button>
             </div>
@@ -209,7 +188,6 @@
             <div class="section-header">
               <div>
                 <h3>기출 및 연습문제 기록</h3>
-                <p>어떤 문제를 연습했고 발표까지 마쳤는지 관리하고, 추가 메모에 피드백도 함께 남길 수 있습니다.</p>
               </div>
             </div>
 
@@ -242,7 +220,7 @@
                 <label class="toggle-row"><input type="checkbox" id="practiceCompleted"><span>연습 완료</span></label>
                 <label class="toggle-row"><input type="checkbox" id="presentationCompleted"><span>발표 완료</span></label>
               </div>
-              <label>추가 메모<textarea id="practiceMemo" rows="2"></textarea></label>
+              <label>추가 메모 (피드백)<textarea id="practiceMemo" rows="2"></textarea></label>
               <div class="inline-actions">
                 <button type="submit" class="primary-btn">저장</button>
                 <button type="button" id="practiceResetBtn" class="secondary-btn">입력 초기화</button>
@@ -255,7 +233,6 @@
             <div class="section-header">
               <div>
                 <h3>연습 기록 목록</h3>
-                <p>학년도 및 시험 유형별로 필터링할 수 있습니다.</p>
               </div>
             </div>
 
@@ -273,6 +250,336 @@
             </div>
 
             <div id="practiceList" class="card-list empty-state-host"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="question-bank" class="page-section">
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>문제 등록</h3>
+                <p>등록한 문제는 로그인한 모든 스터디원이 함께 볼 수 있습니다.<br>수정·삭제는 본인 문제만 가능합니다.</p>
+              </div>
+            </div>
+
+            <form id="questionForm" class="entry-form">
+              <input type="hidden" id="questionId">
+              <div class="form-grid">
+                <label>출제 연도<input type="text" id="questionYear" placeholder="예: 2026학년도" required></label>
+                <label>
+                  시험 유형
+                  <select id="questionType" required>
+                    <option value="">선택</option>
+                    <option value="수업실연">수업실연</option>
+                    <option value="심층면접">심층면접</option>
+                    <option value="영어">영어</option>
+                  </select>
+                </label>
+                <label>
+                  문제 유형
+                  <select id="questionProblemType" required>
+                    <option value="">선택</option>
+                    <option value="기출문제">기출문제</option>
+                    <option value="예상문제">예상문제</option>
+                    <option value="자체 제작 문제">자체 제작 문제</option>
+                  </select>
+                </label>
+                <label>문제 번호/제목<input type="text" id="questionTitle" placeholder="예: 심층면접 3번" required></label>
+              </div>
+              <label>문제 내용<textarea id="questionPrompt" rows="5" placeholder="문제 지문 또는 질문 내용을 입력하세요." required></textarea></label>
+              <label>메모<textarea id="questionMemo" rows="2" placeholder="핵심 키워드, 출제 포인트 등"></textarea></label>
+              <div class="inline-actions">
+                <button type="submit" class="primary-btn">문제 저장</button>
+                <button type="button" id="questionResetBtn" class="secondary-btn">입력 초기화</button>
+              </div>
+              <p id="questionFormMessage" class="helper-text"></p>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>랜덤 출제</h3>
+                <p>필터 조건에 맞는 문제 중 하나를 무작위로 뽑습니다.</p>
+              </div>
+            </div>
+
+            <div class="filter-row">
+              <label>학년도 필터<input type="text" id="drawFilterYear" placeholder="예: 2026학년도"></label>
+              <label>
+                시험 유형 필터
+                <select id="drawFilterType">
+                  <option value="">전체</option>
+                  <option value="수업실연">수업실연</option>
+                  <option value="심층면접">심층면접</option>
+                  <option value="영어">영어</option>
+                </select>
+              </label>
+            </div>
+            <div class="inline-actions wrap">
+              <button type="button" id="drawQuestionBtn" class="primary-btn">랜덤 출제</button>
+              <button type="button" id="sendDrawnToPracticeBtn" class="secondary-btn">연습 기록으로 보내기</button>
+              <button type="button" id="sendDrawnToAiBtn" class="secondary-btn">AI 첨삭으로 보내기</button>
+            </div>
+            <p id="drawQuestionMessage" class="helper-text"></p>
+            <div id="drawnQuestionResult" class="drawn-question empty-state-host">
+              <div class="empty-state">필터를 선택한 뒤 랜덤 출제를 눌러보세요.</div>
+            </div>
+          </article>
+        </div>
+
+        <article class="card section-spacer">
+          <div class="section-header">
+            <div>
+              <h3>문제 목록</h3>
+              <p>모든 스터디원이 등록한 공유 문제입니다. 내 문제만 수정·삭제할 수 있습니다.</p>
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <label>학년도 필터<input type="text" id="questionFilterYear" placeholder="예: 2026학년도"></label>
+            <label>
+              시험 유형 필터
+              <select id="questionFilterType">
+                <option value="">전체</option>
+                <option value="수업실연">수업실연</option>
+                <option value="심층면접">심층면접</option>
+                <option value="영어">영어</option>
+              </select>
+            </label>
+          </div>
+          <div id="questionList" class="card-list empty-state-host"></div>
+        </article>
+      </section>
+
+      <section id="answer-templates" class="page-section">
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>답변 템플릿 저장</h3>
+                <p>면접에서 바로 꺼내 쓸 수 있는 만능 답변을 분류해 저장합니다.</p>
+              </div>
+            </div>
+
+            <form id="templateForm" class="entry-form">
+              <input type="hidden" id="templateId">
+              <div class="form-grid">
+                <label>템플릿 제목<input type="text" id="templateTitle" placeholder="예: 교육관 기본 답변" required></label>
+                <label>
+                  분류
+                  <select id="templateCategory" required>
+                    <option value="">선택</option>
+                    <option value="교육관">교육관</option>
+                    <option value="생활지도">생활지도</option>
+                    <option value="학급경영">학급경영</option>
+                    <option value="수업실연">수업실연</option>
+                    <option value="학부모 상담">학부모 상담</option>
+                    <option value="영어면접">영어면접</option>
+                    <option value="기타">기타</option>
+                  </select>
+                </label>
+                <label>
+                  시험 유형
+                  <select id="templateExamType" required>
+                    <option value="공통">공통</option>
+                    <option value="수업실연">수업실연</option>
+                    <option value="심층면접">심층면접</option>
+                    <option value="영어">영어</option>
+                  </select>
+                </label>
+                <label>태그<input type="text" id="templateTags" placeholder="예: 갈등조정, 동기부여"></label>
+              </div>
+              <label>답변 내용<textarea id="templateContent" rows="8" placeholder="실제 면접에서 말할 답변을 작성하세요." required></textarea></label>
+              <label>메모<textarea id="templateMemo" rows="2" placeholder="사용할 상황, 주의점 등"></textarea></label>
+              <div class="inline-actions">
+                <button type="submit" class="primary-btn">템플릿 저장</button>
+                <button type="button" id="templateResetBtn" class="secondary-btn">입력 초기화</button>
+              </div>
+              <p id="templateFormMessage" class="helper-text"></p>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>선택한 템플릿</h3>
+                <p>목록에서 템플릿을 선택하면 여기서 바로 활용할 수 있습니다.</p>
+              </div>
+            </div>
+            <div class="inline-actions wrap">
+              <button type="button" id="sendTemplateToAiBtn" class="primary-btn">AI 첨삭으로 보내기</button>
+              <button type="button" id="copyTemplateBtn" class="secondary-btn">내용 복사</button>
+            </div>
+            <p id="templateActionMessage" class="helper-text"></p>
+            <div id="selectedTemplatePreview" class="drawn-question empty-state-host">
+              <div class="empty-state">템플릿을 선택하거나 새로 저장해보세요.</div>
+            </div>
+          </article>
+        </div>
+
+        <article class="card section-spacer">
+          <div class="section-header">
+            <div>
+              <h3>템플릿 목록</h3>
+              <p>분류와 시험 유형으로 빠르게 찾을 수 있습니다.</p>
+            </div>
+          </div>
+          <div class="filter-row">
+            <label>
+              분류 필터
+              <select id="templateFilterCategory">
+                <option value="">전체</option>
+                <option value="교육관">교육관</option>
+                <option value="생활지도">생활지도</option>
+                <option value="학급경영">학급경영</option>
+                <option value="수업실연">수업실연</option>
+                <option value="학부모 상담">학부모 상담</option>
+                <option value="영어면접">영어면접</option>
+                <option value="기타">기타</option>
+              </select>
+            </label>
+            <label>
+              시험 유형 필터
+              <select id="templateFilterExamType">
+                <option value="">전체</option>
+                <option value="공통">공통</option>
+                <option value="수업실연">수업실연</option>
+                <option value="심층면접">심층면접</option>
+                <option value="영어">영어</option>
+              </select>
+            </label>
+          </div>
+          <div id="templateList" class="card-list empty-state-host"></div>
+        </article>
+      </section>
+
+      <section id="voice-recorder" class="page-section">
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>면접 답변 녹음</h3>
+                <p>답변을 녹음하고 Gemini로 텍스트 변환합니다. 마이크 권한이 필요합니다.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <label>
+                시험 유형
+                <select id="voiceExamType">
+                  <option value="심층면접">심층면접</option>
+                  <option value="수업실연">수업실연</option>
+                  <option value="영어">영어</option>
+                </select>
+              </label>
+              <label>
+                녹음 제목
+                <input type="text" id="voiceTitle" placeholder="예: 생활지도 연습 1회차">
+              </label>
+            </div>
+
+            <div class="voice-status-row">
+              <div id="voiceTimerDisplay" class="voice-timer">00:00</div>
+              <p id="voiceStatusText" class="timer-status">대기 중</p>
+            </div>
+
+            <div class="inline-actions wrap">
+              <button type="button" id="voiceStartBtn" class="primary-btn">녹음 시작</button>
+              <button type="button" id="voiceStopBtn" class="secondary-btn">녹음 중지</button>
+              <button type="button" id="voiceTranscribeBtn" class="secondary-btn">텍스트 변환</button>
+              <button type="button" id="voiceResetBtn" class="secondary-btn">초기화</button>
+            </div>
+            <p id="voiceMessage" class="helper-text"></p>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="voiceLiveStt" checked>
+              <span>실시간 받아쓰기 보조 (Chrome 등 Web Speech 지원 브라우저)</span>
+            </label>
+
+            <audio id="voicePlayback" class="voice-playback" controls></audio>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>변환된 텍스트</h3>
+                <p>변환 결과를 수정한 뒤 AI 첨삭이나 템플릿으로 보낼 수 있습니다.</p>
+              </div>
+            </div>
+            <label>
+              받아쓴 답변
+              <textarea id="voiceTranscript" rows="12" placeholder="녹음 후 텍스트 변환을 실행하거나, 실시간 받아쓰기 결과를 확인하세요."></textarea>
+            </label>
+            <div class="inline-actions wrap">
+              <button type="button" id="sendVoiceToAiBtn" class="primary-btn">AI 첨삭으로 보내기</button>
+              <button type="button" id="saveVoiceAsTemplateBtn" class="secondary-btn">템플릿으로 저장</button>
+              <button type="button" id="saveVoiceNoteBtn" class="secondary-btn">음성 메모 저장</button>
+            </div>
+            <p id="voiceActionMessage" class="helper-text"></p>
+          </article>
+        </div>
+
+        <article class="card section-spacer">
+          <div class="section-header">
+            <div>
+              <h3>저장된 음성 메모</h3>
+              <p>변환된 텍스트만 저장됩니다. 오디오 파일은 브라우저에 남기지 않습니다.</p>
+            </div>
+          </div>
+          <div id="voiceNoteList" class="card-list empty-state-host"></div>
+        </article>
+      </section>
+
+      <section id="ai-feedback" class="page-section">
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>AI 면접 첨삭</h3>
+                <p>질문과 답변을 입력하면 Gemini가 분석하고 개선 답변을 제안합니다. API 키는 서버에서만 사용됩니다.</p>
+              </div>
+            </div>
+
+            <form id="aiFeedbackForm" class="entry-form">
+              <div class="form-grid">
+                <label>
+                  시험 유형
+                  <select id="aiExamType" required>
+                    <option value="심층면접">심층면접</option>
+                    <option value="수업실연">수업실연</option>
+                    <option value="영어">영어</option>
+                  </select>
+                </label>
+              </div>
+              <label>
+                면접 질문
+                <textarea id="aiQuestion" rows="3" placeholder="예: 학급 내 갈등이 발생했을 때 어떻게 지도하시겠습니까?" required></textarea>
+              </label>
+              <label>
+                나의 답변
+                <textarea id="aiAnswer" rows="8" placeholder="실제로 면접에서 말할 답변을 작성해주세요." required></textarea>
+              </label>
+              <div class="inline-actions">
+                <button type="submit" id="aiSubmitBtn" class="primary-btn">첨삭 요청</button>
+                <button type="button" id="aiResetBtn" class="secondary-btn">입력 초기화</button>
+              </div>
+              <p id="aiFormMessage" class="helper-text"></p>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>첨삭 결과</h3>
+                <p id="aiResultMeta">아직 요청한 첨삭이 없습니다.</p>
+              </div>
+            </div>
+            <div id="aiResult" class="ai-result empty-state-host">
+              <div class="empty-state">질문과 답변을 입력한 뒤 첨삭을 요청해보세요.</div>
+            </div>
           </article>
         </div>
       </section>
@@ -307,10 +614,28 @@
             <div id="calendarLinkedRecords" class="stack-list empty-state-host"></div>
           </article>
         </div>
+
+        <article class="card calendar-progress-card">
+          <div class="section-header">
+            <div>
+              <h3>학습 진행 현황</h3>
+              <p>연습 기록을 바탕으로 현재 학습 흐름을 확인합니다.</p>
+            </div>
+          </div>
+          <div id="dashboardHighlights" class="highlight-list"></div>
+        </article>
       </section>
     </main>
   </div>
 
+  <script src="/vendor/supabase.js"></script>
+  <script src="js/dashboard-stats.js"></script>
+  <script src="js/question-bank.js"></script>
+  <script src="js/answer-templates.js"></script>
+  <script src="js/voice-recorder.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/supabase-sync.js"></script>
   <script src="script.js"></script>
+  <script src="js/ai-feedback.js"></script>
 </body>
 </html>

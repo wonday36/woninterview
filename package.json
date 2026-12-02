@@ -1,0 +1,17 @@
+{
+  "name": "woninterview",
+  "version": "1.0.0",
+  "private": true,
+  "description": "교원임용 2차 면접 스터디 관리",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "open": "node server.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
