@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>면접 스터디</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Pretendard:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div>
+          <h1>면접 스터디</h1>
+        </div>
+      </div>
+
+      <nav class="nav-menu" id="navMenu">
+        <button class="nav-link active" data-section="dashboard">대시보드</button>
+        <button class="nav-link" data-section="random-order">순서 추첨</button>
+        <button class="nav-link" data-section="timer">타이머</button>
+        <button class="nav-link" data-section="records">기록 관리</button>
+        <button class="nav-link" data-section="calendar">캘린더</button>
+      </nav>
+
+      <div class="sidebar-footer card compact">
+        <h3>데이터 관리</h3>
+        <p>기록을 JSON으로 백업하거나 복원할 수 있습니다.</p>
+        <div class="inline-actions">
+          <button id="backupBtn" class="secondary-btn">백업</button>
+          <label class="secondary-btn file-label" for="restoreInput">복원</label>
+          <input type="file" id="restoreInput" accept="application/json">
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">대시보드</h2>
+        </div>
+        <div class="today-chip" id="todayChip"></div>
+      </header>
+
+      <section id="dashboard" class="page-section active">
+        <div class="stats-grid">
+          <article class="card stat-card">
+            <p class="stat-label">전체 연습 횟수</p>
+            <strong id="totalPracticeCount">0</strong>
+          </article>
+          <article class="card stat-card">
+            <p class="stat-label">수업실연 연습</p>
+            <strong id="lessonPracticeCount">0</strong>
+          </article>
+          <article class="card stat-card">
+            <p class="stat-label">심층면접 연습</p>
+            <strong id="interviewPracticeCount">0</strong>
+          </article>
+          <article class="card stat-card">
+            <p class="stat-label">영어 연습</p>
+            <strong id="englishPracticeCount">0</strong>
+          </article>
+          <article class="card stat-card">
+            <p class="stat-label">기출/예상문제 횟수</p>
+            <strong id="problemTypeSummary">0 / 0</strong>
+          </article>
+          <article class="card stat-card">
+            <p class="stat-label">발표 완료 횟수</p>
+            <strong id="presentationCompleteCount">0</strong>
+          </article>
+        </div>
+
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>최근 연습 메모</h3>
+                <p>최근 작성한 연습 기록 3건을 빠르게 확인합니다.</p>
+              </div>
+            </div>
+            <div id="recentFeedbackList" class="stack-list empty-state-host"></div>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>학습 진행 현황</h3>
+                <p>연습 기록을 바탕으로 현재 학습 흐름을 확인합니다.</p>
+              </div>
+            </div>
+            <div id="dashboardHighlights" class="highlight-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="random-order" class="page-section">
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>발표 순서 랜덤 추첨</h3>
+                <p>인원 수를 선택하면 입력창이 자동으로 생성됩니다.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <label>
+                참여 인원수
+                <select id="participantCount">
+                  <option value="2">2명</option>
+                  <option value="3">3명</option>
+                  <option value="4">4명</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="participantInputs" class="dynamic-inputs"></div>
+
+            <div class="inline-actions">
+              <button id="drawOrderBtn" class="primary-btn">추첨하기</button>
+              <button id="redrawOrderBtn" class="secondary-btn">다시 추첨하기</button>
+            </div>
+            <p id="orderMessage" class="helper-text"></p>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>추첨 결과</h3>
+                <p>중복 없이 무작위 순서가 배정됩니다.</p>
+              </div>
+            </div>
+            <div id="orderResults" class="rank-list empty-state-host"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="timer" class="page-section">
+        <div class="three-column">
+          <article class="card timer-config-card">
+            <div class="section-header">
+              <div>
+                <h3>시험별 타이머</h3>
+                <p>단계별 진행 또는 연속 진행 모드를 선택할 수 있습니다.</p>
+              </div>
+            </div>
+
+            <label>
+              시험 유형
+              <select id="timerPreset">
+                <option value="lesson">수업실연</option>
+                <option value="interview">심층면접</option>
+                <option value="english">영어</option>
+              </select>
+            </label>
+
+            <div class="timer-stage-grid">
+              <label>
+                1단계 시간
+                <select id="timerStage1Select">
+                  <option value="5">5분</option>
+                  <option value="10">10분</option>
+                  <option value="15" selected>15분</option>
+                  <option value="20">20분</option>
+                </select>
+              </label>
+
+              <label>
+                2단계 시간
+                <select id="timerStage2Select">
+                  <option value="5">5분</option>
+                  <option value="10">10분</option>
+                  <option value="15" selected>15분</option>
+                  <option value="20">20분</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="continuousMode">
+              <span>연속 진행 모드</span>
+            </label>
+
+            <div class="inline-actions wrap">
+              <button id="timerStartBtn" class="primary-btn">시작</button>
+              <button id="timerPauseBtn" class="secondary-btn">일시정지</button>
+              <button id="timerResumeBtn" class="secondary-btn">재시작</button>
+              <button id="timerResetBtn" class="secondary-btn">초기화</button>
+              <button id="timerNextBtn" class="secondary-btn">다음 단계</button>
+            </div>
+            <p id="timerMessage" class="helper-text"></p>
+          </article>
+
+          <article class="card timer-display-card">
+            <p class="timer-label" id="timerPresetLabel">수업실연</p>
+            <h3 id="timerStageLabel">수업 구상</h3>
+            <div id="timerDisplay" class="timer-display">15:00</div>
+            <p id="timerStatus" class="timer-status">대기 중</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="records" class="page-section">
+        <div class="two-column">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>기출 및 연습문제 기록</h3>
+                <p>어떤 문제를 연습했고 발표까지 마쳤는지 관리하고, 추가 메모에 피드백도 함께 남길 수 있습니다.</p>
+              </div>
+            </div>
+
+            <form id="practiceForm" class="entry-form">
+              <input type="hidden" id="practiceId">
+              <div class="form-grid">
+                <label>연습 날짜<input type="date" id="practiceDate" required></label>
+                <label>
+                  시험 유형
+                  <select id="practiceType" required>
+                    <option value="">선택</option>
+                    <option value="수업실연">수업실연</option>
+                    <option value="심층면접">심층면접</option>
+                    <option value="영어">영어</option>
+                  </select>
+                </label>
+                <label>출제 연도<input type="text" id="practiceYear" placeholder="예: 2026학년도" required></label>
+                <label>
+                  문제 유형
+                  <select id="practiceProblemType" required>
+                    <option value="">선택</option>
+                    <option value="기출문제">기출문제</option>
+                    <option value="예상문제">예상문제</option>
+                    <option value="자체 제작 문제">자체 제작 문제</option>
+                  </select>
+                </label>
+              </div>
+              <label>문제 번호 또는 문제 제목<input type="text" id="practiceTitle" required></label>
+              <div class="form-grid">
+                <label class="toggle-row"><input type="checkbox" id="practiceCompleted"><span>연습 완료</span></label>
+                <label class="toggle-row"><input type="checkbox" id="presentationCompleted"><span>발표 완료</span></label>
+              </div>
+              <label>추가 메모<textarea id="practiceMemo" rows="2"></textarea></label>
+              <div class="inline-actions">
+                <button type="submit" class="primary-btn">저장</button>
+                <button type="button" id="practiceResetBtn" class="secondary-btn">입력 초기화</button>
+              </div>
+              <p id="practiceFormMessage" class="helper-text"></p>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>연습 기록 목록</h3>
+                <p>학년도 및 시험 유형별로 필터링할 수 있습니다.</p>
+              </div>
+            </div>
+
+            <div class="filter-row">
+              <label>학년도 필터<input type="text" id="practiceFilterYear" placeholder="예: 2026학년도"></label>
+              <label>
+                시험 유형 필터
+                <select id="practiceFilterType">
+                  <option value="">전체</option>
+                  <option value="수업실연">수업실연</option>
+                  <option value="심층면접">심층면접</option>
+                  <option value="영어">영어</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="practiceList" class="card-list empty-state-host"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="calendar" class="page-section">
+        <div class="two-column wide-left">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>스터디 캘린더</h3>
+                <p>스터디가 있었던 날짜를 달력에서 바로 확인할 수 있습니다.</p>
+              </div>
+              <div class="inline-actions">
+                <button id="prevMonthBtn" class="secondary-btn">이전</button>
+                <button id="nextMonthBtn" class="secondary-btn">다음</button>
+              </div>
+            </div>
+            <div class="calendar-header">
+              <h4 id="calendarTitle"></h4>
+            </div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+          </article>
+
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3>선택한 날짜 기록</h3>
+                <p>피드백과 연습 기록을 함께 확인합니다.</p>
+              </div>
+            </div>
+            <div id="selectedDateSummary" class="selected-date-summary"></div>
+            <div id="calendarLinkedRecords" class="stack-list empty-state-host"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
