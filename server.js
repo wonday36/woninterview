@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
@@ -213,8 +214,50 @@ app.post("/api/support/feedback", async (req, res) => {
   }
 });
 
-app.get("/", (_req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+function getRequestOrigin(req) {
+  const fromEnv = String(process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  if (fromEnv) {
+    if (/^https?:\/\//i.test(fromEnv)) return fromEnv.replace(/\/$/, "");
+    return `https://${fromEnv.replace(/\/$/, "")}`;
+  }
+
+  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https")
+    .split(",")[0]
+    .trim();
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || `localhost:${PORT}`)
+    .split(",")[0]
+    .trim();
+  return `${proto}://${host}`;
+}
+
+app.get("/", (req, res) => {
+  const filePath = path.join(__dirname, "index.html");
+  let html = fs.readFileSync(filePath, "utf8");
+  const origin = getRequestOrigin(req);
+  const ogImage = `${origin}/assets/og-preview.png`;
+  const ogBlock = `<!-- og-meta-start -->
+  <meta name="description" content="교원임용 2차 면접 스터디 — 타이머, 문제 은행, AI 첨삭">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="면접 스터디">
+  <meta property="og:title" content="면접 스터디">
+  <meta property="og:description" content="교원임용 2차 면접 스터디 — 타이머, 문제 은행, AI 첨삭">
+  <meta property="og:image" content="${ogImage}">
+  <meta property="og:image:alt" content="면접 스터디 앱 화면">
+  <meta property="og:url" content="${origin}/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="면접 스터디">
+  <meta name="twitter:description" content="교원임용 2차 면접 스터디 — 타이머, 문제 은행, AI 첨삭">
+  <meta name="twitter:image" content="${ogImage}">
+  <link rel="image_src" href="${ogImage}">
+  <!-- og-meta-end -->`;
+
+  if (html.includes("<!-- og-meta-start -->") && html.includes("<!-- og-meta-end -->")) {
+    html = html.replace(/<!-- og-meta-start -->[\s\S]*?<!-- og-meta-end -->/, ogBlock);
+  } else if (html.includes("</head>")) {
+    html = html.replace("</head>", `${ogBlock}\n</head>`);
+  }
+
+  res.type("html").send(html);
 });
 
 app.use(express.static(__dirname));
