@@ -88,6 +88,7 @@ function cacheElements() {
     "supportDonateModal", "closeSupportDonateModalBtn",
     "supportFeedbackForm", "supportFeedbackName", "supportFeedbackMessage",
     "supportFeedbackSubmitBtn", "supportFeedbackMessageBox", "supportFeedbackList",
+    "supportFeedbackToggleBtn",
     "aiExamType", "aiQuestion", "aiAnswer",
   ];
 
@@ -131,6 +132,17 @@ function setSupportDonateModalOpen(open) {
   if (!els.supportDonateModal) return;
   els.supportDonateModal.classList.toggle("hidden", !open);
   els.supportDonateModal.setAttribute("aria-hidden", open ? "false" : "true");
+  if (!open) {
+    setSupportFeedbackListOpen(false);
+  }
+}
+
+function setSupportFeedbackListOpen(open) {
+  if (!els.supportFeedbackList || !els.supportFeedbackToggleBtn) return;
+  els.supportFeedbackList.classList.toggle("hidden", !open);
+  els.supportFeedbackList.hidden = !open;
+  els.supportFeedbackToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  els.supportFeedbackToggleBtn.textContent = open ? "접기" : "더보기";
   if (open) {
     loadSupportFeedbackBoard();
   }
@@ -208,7 +220,7 @@ async function submitSupportFeedback(event) {
 
     if (els.supportFeedbackMessage) els.supportFeedbackMessage.value = "";
     showMessage(els.supportFeedbackMessageBox, "응원 글이 등록됐어요. 감사합니다!", "success");
-    await loadSupportFeedbackBoard();
+    setSupportFeedbackListOpen(true);
   } catch (error) {
     showMessage(els.supportFeedbackMessageBox, error.message || "등록에 실패했습니다.", "error");
   } finally {
@@ -232,6 +244,11 @@ function bindSupportDonate() {
   });
 
   els.supportFeedbackForm?.addEventListener("submit", submitSupportFeedback);
+
+  els.supportFeedbackToggleBtn?.addEventListener("click", () => {
+    const open = els.supportFeedbackToggleBtn.getAttribute("aria-expanded") !== "true";
+    setSupportFeedbackListOpen(open);
+  });
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;

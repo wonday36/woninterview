@@ -416,8 +416,15 @@ label {
 
 .support-note {
   margin: 0;
+  padding: 0.35rem 0.55rem;
   font-size: 0.78rem;
   line-height: 1.4;
+  font-weight: 700;
+  color: var(--primary-dark);
+  background: rgba(255, 252, 246, 0.78);
+  border: 1px solid rgba(79, 138, 72, 0.22);
+  border-radius: 12px;
+  text-shadow: none;
 }
 
 #supportDonateMessage {
@@ -488,9 +495,8 @@ label {
   color: var(--primary-dark);
 }
 
-.support-feedback-board-head p {
-  margin: 0.2rem 0 0;
-  font-size: 0.82rem;
+.support-feedback-toggle-btn {
+  justify-self: start;
 }
 
 .support-feedback-form {
