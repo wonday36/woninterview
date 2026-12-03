@@ -677,24 +677,36 @@ label {
   }
 
   .support-donate-qr-wrap {
-    width: 100%;
+    width: fit-content;
     max-width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto auto;
     grid-template-areas:
       "qr account"
       "msg msg";
     align-items: center;
-    justify-items: stretch;
-    gap: 0.55rem 0.65rem;
+    justify-content: center;
+    justify-items: center;
+    column-gap: 0.35rem;
+    row-gap: 0.4rem;
     text-align: left;
   }
 
   .support-account-copy {
     grid-area: account;
-    width: 100%;
-    justify-items: end;
-    text-align: right;
+    width: max-content;
+    max-width: 100%;
+    justify-items: center;
+    text-align: center;
+    padding: 0.7rem 0.85rem;
+  }
+
+  .support-account-bank {
+    font-size: 0.92rem;
+  }
+
+  .support-account-number {
+    font-size: 1.18rem;
   }
 
   .support-account-copy-message {
@@ -705,7 +717,7 @@ label {
   .support-donate-qr {
     grid-area: qr;
     width: 132px;
-    justify-self: start;
+    justify-self: center;
   }
 
   .support-feedback-board {
