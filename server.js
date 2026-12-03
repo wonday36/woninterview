@@ -21,6 +21,10 @@ const {
   MAX_MESSAGE,
   MAX_NAME,
 } = require("./lib/support-feedback");
+const {
+  getVisitorStats,
+  recordVisitor,
+} = require("./lib/visitor-stats");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -180,6 +184,26 @@ app.post("/api/ai/transcribe", async (req, res) => {
     return res.status(error.status || 500).json({
       error: error.message || "음성 변환 중 서버 오류가 발생했습니다.",
     });
+  }
+});
+
+app.get("/api/stats/visitors", async (_req, res) => {
+  try {
+    const result = await getVisitorStats();
+    return res.json(result);
+  } catch (error) {
+    console.error("visitor stats get error:", error?.message || error);
+    return res.status(500).json({ error: "방문자 수를 불러오지 못했습니다." });
+  }
+});
+
+app.post("/api/stats/visitors", async (_req, res) => {
+  try {
+    const result = await recordVisitor();
+    return res.status(201).json(result);
+  } catch (error) {
+    console.error("visitor stats record error:", error?.message || error);
+    return res.status(500).json({ error: "방문자 수 기록에 실패했습니다." });
   }
 });
 

@@ -28,6 +28,13 @@
         <h1>면접 스터디</h1>
       </button>
 
+      <button
+        type="button"
+        id="navMenuToggleBtn"
+        class="secondary-btn compact-btn nav-menu-toggle"
+        aria-expanded="false"
+        aria-controls="navMenu"
+      >메뉴 ▼</button>
       <nav class="nav-menu" id="navMenu">
         <button class="nav-link" data-section="question-bank">문제 은행</button>
         <button class="nav-link" data-section="draw-practice">답변 연습</button>
@@ -59,19 +66,17 @@
             <strong>이메일 인증 안내</strong>
             <p id="authVerifyText">가입하신 이메일로 인증 메일을 보냈습니다. 메일함(스팸함 포함)에서 링크를 확인한 뒤 로그인해주세요.</p>
           </div>
-          <p id="authMessage" class="helper-text"></p>
         </div>
+        <p id="authMessage" class="helper-text"></p>
+      </div>
 
-        <div id="authSignedInActions" class="auth-signed-in-top hidden">
-          <div class="user-chip" id="authUserChip">게스트</div>
-          <p id="authUserEmail" class="hidden"></p>
-          <p id="authUserMeta" class="muted-text auth-meta-inline"></p>
-          <p id="authUserId" class="hidden"></p>
-          <p id="syncStatusText" class="muted-text auth-meta-inline">동기화 대기</p>
-          <div class="inline-actions wrap sidebar-auth-actions">
-            <button type="button" id="authSignOutBtn" class="secondary-btn">로그아웃</button>
-          </div>
-        </div>
+      <div id="authSignedInActions" class="auth-signed-in-bar hidden">
+        <div class="user-chip" id="authUserChip">게스트</div>
+        <p id="authUserEmail" class="hidden"></p>
+        <p id="authUserMeta" class="hidden"></p>
+        <p id="authUserId" class="hidden"></p>
+        <p id="syncStatusText" class="muted-text auth-meta-inline">동기화 대기</p>
+        <button type="button" id="authSignOutBtn" class="secondary-btn compact-btn">로그아웃</button>
       </div>
 
       <div class="sidebar-support">
@@ -83,6 +88,10 @@
 
     <main class="main-content">
       <header class="topbar">
+        <div class="visitor-stats" id="visitorStats" aria-live="polite">
+          <span class="visitor-stats-item">오늘 <strong id="visitorTodayCount">-</strong></span>
+          <span class="visitor-stats-item">전체 <strong id="visitorTotalCount">-</strong></span>
+        </div>
         <div class="today-chip" id="todayChip"></div>
       </header>
 
@@ -662,12 +671,24 @@
       </div>
       <div class="support-donate-layout">
         <div class="support-donate-qr-wrap">
+          <button
+            type="button"
+            id="supportAccountCopyBtn"
+            class="support-account-copy"
+            data-account="1002059627112"
+            title="계좌번호 복사"
+          >
+            <span class="support-account-bank">우리은행</span>
+            <span class="support-account-number">1002059627112</span>
+            <span class="support-account-hint">숫자 누르면 계좌번호 복사</span>
+          </button>
+          <p id="supportAccountCopyMessage" class="helper-text support-account-copy-message"></p>
           <img
             src="assets/toss-donate-qr.jpg"
-            alt="개발자 응원 QR — 최종 합격을 진심으로 축하합니다"
+            alt="개발자 응원 토스 QR"
             class="support-donate-qr"
-            width="280"
-            height="320"
+            width="168"
+            height="168"
           >
         </div>
         <div class="support-feedback-board">

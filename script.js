@@ -50,7 +50,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
   const ids = [
-    "navMenu", "todayChip", "brandHomeBtn",
+    "navMenu", "navMenuToggleBtn", "todayChip", "brandHomeBtn",
     "orderToggleBtn", "orderCloseBtn", "orderDrawPanel",
     "participantCount", "participantInputs", "drawOrderBtn", "redrawOrderBtn", "orderMessage", "orderResults",
     "dashboardTimerGrid", "timerExpandPanelBtn",
@@ -79,6 +79,7 @@ function cacheElements() {
     "instantChecklistToggleBtn", "instantChecklistPanel", "instantChecklistCloseBtn",
     "prevMonthBtn", "nextMonthBtn", "calendarTitle", "calendarGrid",
     "calendarDateModal", "closeCalendarDateModalBtn", "calendarDateModalTitle", "calendarLinkedRecords",
+    "sidebarAuth",
     "authStatusText", "authForm", "authEmail", "authPassword",
     "authShowLoginBtn", "authShowSignUpBtn", "authSubmitBtn", "authCancelBtn", "authTriggerRow", "authGuestPanel",
     "authVerifyNotice", "authVerifyText", "authSignedInActions", "authUserEmail", "authUserMeta",
@@ -88,7 +89,8 @@ function cacheElements() {
     "supportDonateModal", "closeSupportDonateModalBtn",
     "supportFeedbackForm", "supportFeedbackName", "supportFeedbackMessage",
     "supportFeedbackSubmitBtn", "supportFeedbackMessageBox", "supportFeedbackList",
-    "supportFeedbackToggleBtn",
+    "supportFeedbackToggleBtn", "supportAccountCopyBtn", "supportAccountCopyMessage",
+    "visitorStats", "visitorTodayCount", "visitorTotalCount",
     "aiExamType", "aiQuestion", "aiAnswer",
   ];
 
@@ -120,12 +122,51 @@ function initializeApp() {
   bindCalendar();
   bindCloudAuth();
   bindSupportDonate();
+  trackVisitorStats();
   syncTimerControlsFromPreset();
   renderParticipantInputs();
   mergeBuiltinQuestions({ persist: true });
   renderAll();
   startTimerTicker();
   initializeCloudSync();
+}
+
+const VISITOR_SESSION_KEY = "studySecondStageVisitorCounted";
+
+function formatVisitorCount(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "-";
+  return num.toLocaleString("ko-KR");
+}
+
+function renderVisitorStats(stats = {}) {
+  if (els.visitorTodayCount) {
+    els.visitorTodayCount.textContent = formatVisitorCount(stats.todayCount);
+  }
+  if (els.visitorTotalCount) {
+    els.visitorTotalCount.textContent = formatVisitorCount(stats.totalCount);
+  }
+}
+
+async function trackVisitorStats() {
+  if (!els.visitorTodayCount && !els.visitorTotalCount) return;
+
+  const alreadyCounted = sessionStorage.getItem(VISITOR_SESSION_KEY) === "1";
+  const method = alreadyCounted ? "GET" : "POST";
+
+  try {
+    const response = await fetch("/api/stats/visitors", { method });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "방문자 수를 불러오지 못했습니다.");
+    }
+    if (!alreadyCounted) {
+      sessionStorage.setItem(VISITOR_SESSION_KEY, "1");
+    }
+    renderVisitorStats(data);
+  } catch (_error) {
+    renderVisitorStats({ todayCount: "-", totalCount: "-" });
+  }
 }
 
 function setSupportDonateModalOpen(open) {
@@ -228,6 +269,32 @@ async function submitSupportFeedback(event) {
   }
 }
 
+async function copySupportAccountNumber() {
+  const account = String(
+    els.supportAccountCopyBtn?.dataset?.account || "1002059627112"
+  ).replace(/\D/g, "");
+  if (!account) return;
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(account);
+    } else {
+      const input = document.createElement("textarea");
+      input.value = account;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.left = "-9999px";
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+    }
+    showMessage(els.supportAccountCopyMessage, "계좌번호를 복사했어요.", "success");
+  } catch (_error) {
+    showMessage(els.supportAccountCopyMessage, "복사에 실패했어요. 숫자를 길게 눌러 복사해주세요.", "error");
+  }
+}
+
 function bindSupportDonate() {
   if (!els.supportDonateBtn) return;
 
@@ -248,6 +315,10 @@ function bindSupportDonate() {
   els.supportFeedbackToggleBtn?.addEventListener("click", () => {
     const open = els.supportFeedbackToggleBtn.getAttribute("aria-expanded") !== "true";
     setSupportFeedbackListOpen(open);
+  });
+
+  els.supportAccountCopyBtn?.addEventListener("click", () => {
+    copySupportAccountNumber();
   });
 
   document.addEventListener("keydown", (event) => {
@@ -1141,11 +1212,20 @@ function setAuthVerifyNotice(visible, message = "") {
 function setAuthFormOpen(open, mode = authFormMode) {
   authFormMode = mode;
   els.authForm?.classList.toggle("hidden", !open);
-  els.authTriggerRow?.classList.toggle("hidden", open);
+  const loggedIn = Boolean(window.SupabaseSync?.getUser?.());
+  if (loggedIn) {
+    // 로그인 상태에서는 로그인/회원가입 버튼을 다시 노출하지 않음
+    els.authTriggerRow?.classList.add("hidden");
+    els.authShowLoginBtn?.classList.add("hidden");
+    els.authShowSignUpBtn?.classList.add("hidden");
+    els.authForm?.classList.add("hidden");
+  } else {
+    els.authTriggerRow?.classList.toggle("hidden", open);
+  }
   if (els.authSubmitBtn) {
     els.authSubmitBtn.textContent = mode === "signup" ? "회원가입" : "로그인";
   }
-  if (open) {
+  if (open && !loggedIn) {
     els.authEmail?.focus();
   }
 }
@@ -1155,18 +1235,36 @@ function closeAuthForm() {
   clearAuthPassword();
 }
 
+function setLoginWindowVisible(visible) {
+  // 로그인/회원가입 창 전체 표시 여부
+  els.sidebarAuth?.classList.toggle("hidden", !visible);
+  els.sidebarAuth?.classList.toggle("is-logged-in-hidden", !visible);
+  els.sidebarAuth?.setAttribute("aria-hidden", visible ? "false" : "true");
+  if (!visible) {
+    els.authForm?.classList.add("hidden");
+    setAuthVerifyNotice(false);
+  }
+}
+
 function updateAuthUi(user, configured) {
   if (!els.authGuestPanel && !els.authSignedInActions) return;
 
   if (!configured) {
-    els.authGuestPanel?.classList.remove("hidden");
+    setLoginWindowVisible(true);
     els.authSignedInActions?.classList.add("hidden");
     els.authForm?.classList.add("hidden");
     els.authTriggerRow?.classList.remove("hidden");
-    if (els.authShowLoginBtn) els.authShowLoginBtn.disabled = true;
-    if (els.authShowSignUpBtn) els.authShowSignUpBtn.disabled = true;
+    if (els.authShowLoginBtn) {
+      els.authShowLoginBtn.classList.remove("hidden");
+      els.authShowLoginBtn.disabled = true;
+    }
+    if (els.authShowSignUpBtn) {
+      els.authShowSignUpBtn.classList.remove("hidden");
+      els.authShowSignUpBtn.disabled = true;
+    }
     setAuthVerifyNotice(false);
     if (els.authStatusText) {
+      els.authStatusText.classList.remove("hidden");
       els.authStatusText.textContent = ".env에 SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY를 넣고 서버를 재시작하세요.";
     }
     if (els.authUserChip) els.authUserChip.textContent = "게스트";
@@ -1185,14 +1283,15 @@ function updateAuthUi(user, configured) {
       id: user.id,
     };
 
-    els.authGuestPanel?.classList.add("hidden");
-    els.authSignedInActions?.classList.remove("hidden");
+    // 로그인 성공: 로그인/회원가입 창 자체를 완전히 숨김
     closeAuthForm();
     setAuthVerifyNotice(false);
+    clearAuthPassword();
+    if (els.authEmail) els.authEmail.value = "";
+    showMessage(els.authMessage, "", "");
+    setLoginWindowVisible(false);
+    els.authSignedInActions?.classList.remove("hidden");
 
-    if (els.authStatusText) {
-      els.authStatusText.textContent = "로그인됨 · 세션이 유지되며 변경 시 자동 업로드됩니다.";
-    }
     if (els.authUserEmail) els.authUserEmail.textContent = display.email;
     if (els.authUserMeta) {
       els.authUserMeta.textContent = `${display.confirmedLabel} · 최근 로그인 ${display.lastSignIn || "-"}`;
@@ -1204,10 +1303,14 @@ function updateAuthUi(user, configured) {
     }
     if (els.syncStatusText) els.syncStatusText.textContent = "동기화 준비 완료";
   } else {
-    els.authGuestPanel?.classList.remove("hidden");
+    setLoginWindowVisible(true);
     els.authSignedInActions?.classList.add("hidden");
     closeAuthForm();
+    els.authShowLoginBtn?.classList.remove("hidden");
+    els.authShowSignUpBtn?.classList.remove("hidden");
+    els.authTriggerRow?.classList.remove("hidden");
     if (els.authStatusText) {
+      els.authStatusText.classList.remove("hidden");
       els.authStatusText.textContent = "이메일로 로그인하면 데이터가 동기화됩니다.";
     }
     if (els.authUserChip) els.authUserChip.textContent = "게스트";
@@ -1387,7 +1490,19 @@ function setDefaultDates() {
   if (!state.calendar.selectedDate) state.calendar.selectedDate = today;
 }
 
-function showSection(sectionId, { activateNav = true } = {}) {
+function isMobileNavLayout() {
+  return window.matchMedia("(max-width: 1180px)").matches;
+}
+
+function setNavMenuOpen(open) {
+  if (!els.navMenu || !els.navMenuToggleBtn) return;
+  const nextOpen = Boolean(open);
+  els.navMenu.classList.toggle("is-open", nextOpen);
+  els.navMenuToggleBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+  els.navMenuToggleBtn.textContent = nextOpen ? "메뉴 닫기 ▲" : "메뉴 ▼";
+}
+
+function showSection(sectionId, { activateNav = true, closeMobileNav = false } = {}) {
   const section = document.getElementById(sectionId);
   if (!section) return;
 
@@ -1398,17 +1513,36 @@ function showSection(sectionId, { activateNav = true } = {}) {
   if (activateNav) {
     document.querySelector(`.nav-link[data-section="${sectionId}"]`)?.classList.add("active");
   }
+
+  if (closeMobileNav && isMobileNavLayout()) {
+    setNavMenuOpen(false);
+  }
 }
 
 function bindNavigation() {
+  els.navMenuToggleBtn?.addEventListener("click", () => {
+    const willOpen = !els.navMenu?.classList.contains("is-open");
+    setNavMenuOpen(willOpen);
+  });
+
   els.navMenu.addEventListener("click", (event) => {
     const button = event.target.closest(".nav-link");
     if (!button) return;
-    showSection(button.dataset.section);
+    showSection(button.dataset.section, { closeMobileNav: true });
   });
 
   els.brandHomeBtn?.addEventListener("click", () => {
-    showSection("dashboard", { activateNav: false });
+    showSection("dashboard", { activateNav: false, closeMobileNav: true });
+  });
+
+  window.addEventListener("resize", () => {
+    if (!isMobileNavLayout()) {
+      els.navMenu?.classList.remove("is-open");
+      if (els.navMenuToggleBtn) {
+        els.navMenuToggleBtn.setAttribute("aria-expanded", "false");
+        els.navMenuToggleBtn.textContent = "메뉴 ▼";
+      }
+    }
   });
 }
 
