@@ -66,7 +66,7 @@
 
       <div class="sidebar-support">
         <button type="button" id="supportDonateBtn" class="secondary-btn compact-btn support-donate-btn">♥ 개발자 응원하기 ♥</button>
-        <p class="support-note">앱이 도움이 됐다면<br>커피 한 잔 후원해주세요</p>
+        <p class="support-note">앱이 도움이 됐다면<br>커피 한 잔 선물하기 !</p>
         <p id="supportDonateMessage" class="helper-text"></p>
       </div>
     </aside>
@@ -680,13 +680,13 @@
               required
             ></textarea>
             <div class="support-feedback-form-actions">
+              <button type="button" id="supportFeedbackToggleBtn" class="secondary-btn compact-btn support-feedback-toggle-btn" aria-expanded="false">
+                더보기
+              </button>
               <button type="submit" id="supportFeedbackSubmitBtn" class="secondary-btn compact-btn">등록</button>
             </div>
           </form>
           <p id="supportFeedbackMessageBox" class="helper-text"></p>
-          <button type="button" id="supportFeedbackToggleBtn" class="secondary-btn compact-btn support-feedback-toggle-btn" aria-expanded="false">
-            더보기
-          </button>
           <div id="supportFeedbackList" class="support-feedback-list empty-state-host hidden" hidden></div>
         </div>
       </div>

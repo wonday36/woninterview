@@ -495,10 +495,6 @@ label {
   color: var(--primary-dark);
 }
 
-.support-feedback-toggle-btn {
-  justify-self: start;
-}
-
 .support-feedback-form {
   display: grid;
   gap: 0.45rem;
@@ -523,6 +519,8 @@ label {
 .support-feedback-form-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 #supportFeedbackMessageBox {
