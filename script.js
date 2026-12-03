@@ -50,6 +50,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
   const ids = [
+    "appShell", "sidebar", "sidebarCollapseBtn",
     "navMenu", "navMenuToggleBtn", "todayChip", "brandHomeBtn",
     "orderToggleBtn", "orderCloseBtn", "orderDrawPanel",
     "participantCount", "participantInputs", "drawOrderBtn", "redrawOrderBtn", "orderMessage", "orderResults",
@@ -1519,10 +1520,29 @@ function showSection(sectionId, { activateNav = true, closeMobileNav = false } =
   }
 }
 
+function setSidebarCollapsed(collapsed) {
+  if (!els.appShell || !els.sidebarCollapseBtn) return;
+  const nextCollapsed = Boolean(collapsed) && !isMobileNavLayout();
+  els.appShell.classList.toggle("is-sidebar-collapsed", nextCollapsed);
+  els.sidebarCollapseBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
+  els.sidebarCollapseBtn.setAttribute("aria-label", nextCollapsed ? "사이드바 펼치기" : "사이드바 접기");
+  els.sidebarCollapseBtn.title = nextCollapsed ? "사이드바 펼치기" : "사이드바 접기";
+  els.sidebarCollapseBtn.textContent = nextCollapsed ? "›" : "‹";
+}
+
 function bindNavigation() {
+  const mobileNavMq = window.matchMedia("(max-width: 1180px)");
+  setNavMenuOpen(!mobileNavMq.matches);
+  setSidebarCollapsed(false);
+
   els.navMenuToggleBtn?.addEventListener("click", () => {
     const willOpen = !els.navMenu?.classList.contains("is-open");
     setNavMenuOpen(willOpen);
+  });
+
+  els.sidebarCollapseBtn?.addEventListener("click", () => {
+    const willCollapse = !els.appShell?.classList.contains("is-sidebar-collapsed");
+    setSidebarCollapsed(willCollapse);
   });
 
   els.navMenu.addEventListener("click", (event) => {
@@ -1535,15 +1555,15 @@ function bindNavigation() {
     showSection("dashboard", { activateNav: false, closeMobileNav: true });
   });
 
-  window.addEventListener("resize", () => {
-    if (!isMobileNavLayout()) {
-      els.navMenu?.classList.remove("is-open");
-      if (els.navMenuToggleBtn) {
-        els.navMenuToggleBtn.setAttribute("aria-expanded", "false");
-        els.navMenuToggleBtn.textContent = "메뉴 ▼";
-      }
-    }
-  });
+  const onMobileNavLayoutChange = (event) => {
+    setNavMenuOpen(!event.matches);
+    if (event.matches) setSidebarCollapsed(false);
+  };
+  if (typeof mobileNavMq.addEventListener === "function") {
+    mobileNavMq.addEventListener("change", onMobileNavLayoutChange);
+  } else if (typeof mobileNavMq.addListener === "function") {
+    mobileNavMq.addListener(onMobileNavLayoutChange);
+  }
 }
 
 function setOrderDrawOpen(open) {
