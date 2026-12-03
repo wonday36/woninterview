@@ -47,7 +47,6 @@ app.get("/api/health", (_req, res) => {
     ok: true,
     aiConfigured: ai.configured,
     aiProvider: ai.provider,
-    openrouterConfigured: ai.openrouterConfigured,
     geminiConfigured: ai.geminiConfigured,
     supabaseConfigured: supabase.supabaseConfigured,
     model: ai.model,
@@ -176,14 +175,21 @@ app.post("/api/ai/transcribe", async (req, res) => {
   }
 });
 
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
 app.use(express.static(__dirname));
 
-app.listen(PORT, () => {
-  const supabase = getSupabasePublicConfig();
-  const ai = getAiStatus();
-  console.log(`면접 스터디 서버 실행: http://localhost:${PORT}`);
-  console.log(`AI 제공자: ${ai.provider || "MISSING"}`);
-  console.log(`OpenRouter 키: ${ai.openrouterConfigured ? "OK" : "MISSING"}`);
-  console.log(`Gemini 키: ${ai.geminiConfigured ? "OK" : "MISSING"}`);
-  console.log(`Supabase 설정: ${supabase.supabaseConfigured ? "OK" : "MISSING"}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    const supabase = getSupabasePublicConfig();
+    const ai = getAiStatus();
+    console.log(`면접 스터디 서버 실행: http://localhost:${PORT}`);
+    console.log(`AI 제공자: ${ai.provider || "MISSING"}`);
+    console.log(`Gemini 키: ${ai.geminiConfigured ? "OK" : "MISSING"}`);
+    console.log(`Supabase 설정: ${supabase.supabaseConfigured ? "OK" : "MISSING"}`);
+  });
+}
+
+module.exports = app;
