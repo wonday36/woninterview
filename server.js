@@ -14,6 +14,12 @@ const {
   generateFeedbackText,
   transcribeAudio,
 } = require("./lib/ai");
+const {
+  listSupportFeedback,
+  addSupportFeedback,
+  MAX_MESSAGE,
+  MAX_NAME,
+} = require("./lib/support-feedback");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -27,6 +33,7 @@ const BLOCKED_PREFIXES = [
   "/.git",
   "/supabase",
   "/lib",
+  "/data",
 ];
 
 app.use(cors());
@@ -171,6 +178,37 @@ app.post("/api/ai/transcribe", async (req, res) => {
     }
     return res.status(error.status || 500).json({
       error: error.message || "음성 변환 중 서버 오류가 발생했습니다.",
+    });
+  }
+});
+
+app.get("/api/support/feedback", async (_req, res) => {
+  try {
+    const result = await listSupportFeedback();
+    return res.json(result);
+  } catch (error) {
+    console.error("support feedback list error:", error?.message || error);
+    return res.status(500).json({ error: "응원 글을 불러오지 못했습니다." });
+  }
+});
+
+app.post("/api/support/feedback", async (req, res) => {
+  try {
+    const authorName = String(req.body?.authorName || "").trim().slice(0, MAX_NAME);
+    const message = String(req.body?.message || "").trim().slice(0, MAX_MESSAGE);
+    if (!message) {
+      return res.status(400).json({ error: "응원 메시지를 입력해주세요." });
+    }
+
+    const result = await addSupportFeedback({
+      authorName: authorName || "익명",
+      message,
+    });
+    return res.status(201).json(result);
+  } catch (error) {
+    console.error("support feedback add error:", error?.message || error);
+    return res.status(error.status || 500).json({
+      error: error.message || "응원 글 등록에 실패했습니다.",
     });
   }
 });

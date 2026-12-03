@@ -84,6 +84,10 @@ function cacheElements() {
     "authVerifyNotice", "authVerifyText", "authSignedInActions", "authUserEmail", "authUserMeta",
     "authUserId", "authSignOutBtn",
     "authMessage", "syncStatusText", "authUserChip",
+    "supportDonateBtn", "supportDonateMessage",
+    "supportDonateModal", "closeSupportDonateModalBtn",
+    "supportFeedbackForm", "supportFeedbackName", "supportFeedbackMessage",
+    "supportFeedbackSubmitBtn", "supportFeedbackMessageBox", "supportFeedbackList",
     "aiExamType", "aiQuestion", "aiAnswer",
   ];
 
@@ -114,12 +118,126 @@ function initializeApp() {
   bindAnswerTemplates();
   bindCalendar();
   bindCloudAuth();
+  bindSupportDonate();
   syncTimerControlsFromPreset();
   renderParticipantInputs();
   mergeBuiltinQuestions({ persist: true });
   renderAll();
   startTimerTicker();
   initializeCloudSync();
+}
+
+function setSupportDonateModalOpen(open) {
+  if (!els.supportDonateModal) return;
+  els.supportDonateModal.classList.toggle("hidden", !open);
+  els.supportDonateModal.setAttribute("aria-hidden", open ? "false" : "true");
+  if (open) {
+    loadSupportFeedbackBoard();
+  }
+}
+
+function formatSupportFeedbackTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("ko-KR", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function renderSupportFeedbackList(items) {
+  if (!els.supportFeedbackList) return;
+  if (!items.length) {
+    renderEmptyState(els.supportFeedbackList, "아직 응원 글이 없어요. 첫 글을 남겨주세요!");
+    return;
+  }
+
+  els.supportFeedbackList.innerHTML = items.map((item) => `
+    <article class="support-feedback-item">
+      <div class="support-feedback-item-meta">
+        <span class="support-feedback-item-author">${escapeHtml(item.authorName || "익명")}</span>
+        <time>${escapeHtml(formatSupportFeedbackTime(item.createdAt))}</time>
+      </div>
+      <p class="support-feedback-item-message">${escapeHtml(item.message || "")}</p>
+    </article>
+  `).join("");
+}
+
+async function loadSupportFeedbackBoard() {
+  if (!els.supportFeedbackList) return;
+  renderEmptyState(els.supportFeedbackList, "응원 글을 불러오는 중...");
+
+  try {
+    const response = await fetch("/api/support/feedback");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "응원 글을 불러오지 못했습니다.");
+    }
+    renderSupportFeedbackList(Array.isArray(data.items) ? data.items : []);
+  } catch (error) {
+    renderEmptyState(els.supportFeedbackList, error.message || "응원 글을 불러오지 못했습니다.");
+  }
+}
+
+async function submitSupportFeedback(event) {
+  event.preventDefault();
+  if (!els.supportFeedbackForm) return;
+
+  const authorName = String(els.supportFeedbackName?.value || "").trim();
+  const message = String(els.supportFeedbackMessage?.value || "").trim();
+  if (!message) {
+    showMessage(els.supportFeedbackMessageBox, "응원 메시지를 입력해주세요.", "error");
+    return;
+  }
+
+  if (els.supportFeedbackSubmitBtn) els.supportFeedbackSubmitBtn.disabled = true;
+  showMessage(els.supportFeedbackMessageBox, "등록 중...", "");
+
+  try {
+    const response = await fetch("/api/support/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ authorName, message }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "등록에 실패했습니다.");
+    }
+
+    if (els.supportFeedbackMessage) els.supportFeedbackMessage.value = "";
+    showMessage(els.supportFeedbackMessageBox, "응원 글이 등록됐어요. 감사합니다!", "success");
+    await loadSupportFeedbackBoard();
+  } catch (error) {
+    showMessage(els.supportFeedbackMessageBox, error.message || "등록에 실패했습니다.", "error");
+  } finally {
+    if (els.supportFeedbackSubmitBtn) els.supportFeedbackSubmitBtn.disabled = false;
+  }
+}
+
+function bindSupportDonate() {
+  if (!els.supportDonateBtn) return;
+
+  els.supportDonateBtn.addEventListener("click", () => {
+    setSupportDonateModalOpen(true);
+  });
+
+  els.closeSupportDonateModalBtn?.addEventListener("click", () => {
+    setSupportDonateModalOpen(false);
+  });
+
+  els.supportDonateModal?.querySelector("[data-close-donate-modal]")?.addEventListener("click", () => {
+    setSupportDonateModalOpen(false);
+  });
+
+  els.supportFeedbackForm?.addEventListener("submit", submitSupportFeedback);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!els.supportDonateModal || els.supportDonateModal.classList.contains("hidden")) return;
+    setSupportDonateModalOpen(false);
+  });
 }
 
 

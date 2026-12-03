@@ -63,6 +63,12 @@
           </div>
         </div>
       </div>
+
+      <div class="sidebar-support">
+        <button type="button" id="supportDonateBtn" class="secondary-btn compact-btn support-donate-btn">♥ 개발자 응원하기 ♥</button>
+        <p class="muted-text support-note">앱이 도움이 됐다면<br>커피 한 잔 후원해주세요</p>
+        <p id="supportDonateMessage" class="helper-text"></p>
+      </div>
     </aside>
 
     <main class="main-content">
@@ -633,6 +639,56 @@
       </section>
 
     </main>
+  </div>
+
+  <div id="supportDonateModal" class="calendar-date-modal hidden" aria-hidden="true">
+    <div class="calendar-date-modal-backdrop" data-close-donate-modal></div>
+    <article class="card calendar-date-modal-panel support-donate-modal-panel" role="dialog" aria-modal="true" aria-labelledby="supportDonateModalTitle">
+      <div class="section-header support-donate-header">
+        <div>
+          <h3 id="supportDonateModalTitle">작은 응원이 큰 힘이 됩니다</h3>
+        </div>
+        <button type="button" id="closeSupportDonateModalBtn" class="secondary-btn compact-btn">닫기</button>
+      </div>
+      <div class="support-donate-layout">
+        <div class="support-donate-qr-wrap">
+          <img
+            src="assets/toss-donate-qr.jpg"
+            alt="토스 송금 QR 1,500원"
+            class="support-donate-qr"
+            width="280"
+            height="320"
+          >
+        </div>
+        <div class="support-feedback-board">
+          <div class="support-feedback-board-head">
+            <h4>응원 · 피드백</h4>
+            <p class="muted-text">짧은 응원이나 개선 의견을 남겨주세요</p>
+          </div>
+          <form id="supportFeedbackForm" class="support-feedback-form">
+            <input
+              type="text"
+              id="supportFeedbackName"
+              maxlength="40"
+              placeholder="닉네임 (선택)"
+              autocomplete="nickname"
+            >
+            <textarea
+              id="supportFeedbackMessage"
+              rows="3"
+              maxlength="500"
+              placeholder="예: 문제 은행이 정말 도움이 됐어요!"
+              required
+            ></textarea>
+            <div class="support-feedback-form-actions">
+              <button type="submit" id="supportFeedbackSubmitBtn" class="secondary-btn compact-btn">등록</button>
+            </div>
+          </form>
+          <p id="supportFeedbackMessageBox" class="helper-text"></p>
+          <div id="supportFeedbackList" class="support-feedback-list empty-state-host"></div>
+        </div>
+      </div>
+    </article>
   </div>
 
   <script src="/vendor/supabase.js"></script>
