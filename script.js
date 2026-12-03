@@ -82,7 +82,7 @@ function cacheElements() {
     "authStatusText", "authForm", "authEmail", "authPassword",
     "authShowLoginBtn", "authShowSignUpBtn", "authSubmitBtn", "authCancelBtn", "authTriggerRow", "authGuestPanel",
     "authVerifyNotice", "authVerifyText", "authSignedInActions", "authUserEmail", "authUserMeta",
-    "authUserId", "cloudPullBtn", "cloudPushBtn", "authSignOutBtn",
+    "authUserId", "authSignOutBtn",
     "authMessage", "syncStatusText", "authUserChip",
     "aiExamType", "aiQuestion", "aiAnswer",
   ];
@@ -1186,26 +1186,6 @@ function bindCloudAuth() {
     }
   });
 
-  els.cloudPushBtn.addEventListener("click", async () => {
-    try {
-      await window.SupabaseSync.pushCloudData(state.app, state.timer);
-      showMessage(els.authMessage, "현재 데이터를 클라우드에 업로드했습니다.", "success");
-      if (els.syncStatusText) {
-        els.syncStatusText.textContent = `수동 업로드 완료 · ${new Date().toLocaleTimeString("ko-KR")}`;
-      }
-    } catch (error) {
-      showMessage(els.authMessage, error.message || "업로드에 실패했습니다.", "error");
-    }
-  });
-
-  els.cloudPullBtn.addEventListener("click", async () => {
-    if (!window.SupabaseSync?.isReady()) {
-      showMessage(els.authMessage, "로그인이 필요합니다.", "error");
-      return;
-    }
-    if (!confirm("클라우드(내 계정) 데이터로 현재 화면을 새로고침할까요?")) return;
-    await loadUserCloudData({ quiet: false });
-  });
 }
 
 function setTodayChip() {
