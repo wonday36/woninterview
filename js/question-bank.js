@@ -33,14 +33,48 @@
     return !question.userId || question.userId === currentUserId;
   }
 
-  function filterQuestions(questions, { year = "", type = "" } = {}) {
+  function matchesDetailFilter(question, typeFilter, detailFilter) {
+    const detail = String(detailFilter || "").trim();
+    if (!detail) return true;
+
+    const title = String(question.title || "");
+    const prompt = String(question.prompt || "");
+    const haystack = `${title}\n${prompt}`;
+
+    if (typeFilter === "수업실연") {
+      return title.startsWith(`${detail} -`) || title.startsWith(detail) || haystack.includes(`${detail} -`);
+    }
+
+    if (typeFilter === "심층면접") {
+      if (detail === "구상형") return title.includes("구상형") || haystack.includes("구상형");
+      if (detail === "즉답형") return title.includes("즉답형") || haystack.includes("즉답형");
+    }
+
+    if (typeFilter === "영어") {
+      if (detail === "영어면접") return title.includes("영어면접") || haystack.includes("영어면접");
+      if (detail === "영어수업실연") return title.includes("영어수업실연") || haystack.includes("영어수업실연") || haystack.includes("영어 수업");
+    }
+
+    return true;
+  }
+
+  function filterQuestions(questions, {
+    year = "",
+    type = "",
+    problemType = "",
+    detail = "",
+  } = {}) {
     const yearFilter = String(year || "").trim();
     const typeFilter = String(type || "").trim();
+    const problemTypeFilter = String(problemType || "").trim();
+    const detailFilter = String(detail || "").trim();
 
     return [...questions]
       .map(normalizeQuestion)
       .filter((question) => !yearFilter || question.year.includes(yearFilter))
       .filter((question) => !typeFilter || question.type === typeFilter)
+      .filter((question) => !problemTypeFilter || question.problemType === problemTypeFilter)
+      .filter((question) => matchesDetailFilter(question, typeFilter, detailFilter))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -75,10 +109,10 @@
         <h4>${escapeHtml(question.title)}</h4>
         <p>${formatMultiline(question.prompt)}</p>
         ${question.memo ? `<p class="muted-text">${formatMultiline(question.memo)}</p>` : ""}
-        <div class="record-actions">
-          ${own ? `<button class="secondary-btn" data-action="edit-question" data-id="${escapeHtml(question.id)}">수정</button>` : ""}
-          <button class="secondary-btn" data-action="draw-question" data-id="${escapeHtml(question.id)}">이 문제 출제</button>
-          ${own ? `<button class="secondary-btn" data-action="delete-question" data-id="${escapeHtml(question.id)}">삭제</button>` : ""}
+        <div class="record-actions question-record-actions">
+          ${own ? `<button class="secondary-btn compact-btn" data-action="edit-question" data-id="${escapeHtml(question.id)}">수정</button>` : ""}
+          <button class="secondary-btn compact-btn" data-action="draw-question" data-id="${escapeHtml(question.id)}">이 문제 출제</button>
+          ${own ? `<button class="secondary-btn compact-btn" data-action="delete-question" data-id="${escapeHtml(question.id)}">삭제</button>` : ""}
         </div>
       `;
       container.appendChild(card);

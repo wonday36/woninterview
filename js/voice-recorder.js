@@ -78,6 +78,7 @@
     const {
       onStatus,
       onTimer,
+      onLevel,
       onLiveTranscript,
     } = options;
 
@@ -91,6 +92,10 @@
     let elapsedMs = 0;
     let timerId = null;
     let status = "idle";
+    let audioContext = null;
+    let analyser = null;
+    let sourceNode = null;
+    let levelRaf = null;
 
     function setStatus(nextStatus, message) {
       status = nextStatus;
@@ -101,6 +106,62 @@
       if (timerId) {
         window.clearInterval(timerId);
         timerId = null;
+      }
+    }
+
+    function stopLevelMonitor() {
+      if (levelRaf) {
+        window.cancelAnimationFrame(levelRaf);
+        levelRaf = null;
+      }
+      if (sourceNode) {
+        try { sourceNode.disconnect(); } catch (error) { /* ignore */ }
+        sourceNode = null;
+      }
+      analyser = null;
+      if (audioContext) {
+        try { audioContext.close(); } catch (error) { /* ignore */ }
+        audioContext = null;
+      }
+      if (onLevel) onLevel(0);
+    }
+
+    function startLevelMonitor(stream) {
+      stopLevelMonitor();
+      if (!onLevel) return;
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      try {
+        audioContext = new AudioContextClass();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        sourceNode = audioContext.createMediaStreamSource(stream);
+        sourceNode.connect(analyser);
+
+        const samples = new Uint8Array(analyser.fftSize);
+        const tickLevel = () => {
+          if (!analyser) return;
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (let i = 0; i < samples.length; i += 1) {
+            const value = (samples[i] - 128) / 128;
+            sum += value * value;
+          }
+          const rms = Math.sqrt(sum / samples.length);
+          const level = Math.min(1, rms * 3.4);
+          onLevel(level);
+          levelRaf = window.requestAnimationFrame(tickLevel);
+        };
+
+        if (audioContext.state === "suspended") {
+          audioContext.resume().catch(() => {});
+        }
+        tickLevel();
+      } catch (error) {
+        stopLevelMonitor();
       }
     }
 
@@ -207,6 +268,7 @@
       clearTimer();
       timerId = window.setInterval(tick, 200);
       tick();
+      startLevelMonitor(mediaStream);
       startRecognition(liveStt);
       setStatus("recording", "녹음 중...");
     }
@@ -216,12 +278,14 @@
       elapsedMs += Date.now() - startedAt;
       clearTimer();
       stopRecognition();
+      stopLevelMonitor();
       if (mediaRecorder.state !== "inactive") mediaRecorder.stop();
       else setStatus("stopped", "녹음이 완료되었습니다.");
     }
 
     function reset() {
       stopRecognition();
+      stopLevelMonitor();
       clearTimer();
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
         try { mediaRecorder.stop(); } catch (error) { /* ignore */ }

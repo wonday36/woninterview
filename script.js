@@ -60,18 +60,23 @@ function cacheElements() {
     "practiceForm", "practiceId", "practiceDate", "practiceType", "practiceYear", "practiceProblemType",
     "practiceTitle", "practiceCompleted", "presentationCompleted", "practiceMemo", "practiceResetBtn",
     "practiceFormMessage", "practiceFilterYear", "practiceFilterType", "practiceList",
+    "openQuestionFormBtn", "openQuestionListBtn",
+    "questionFormModal", "closeQuestionFormModalBtn",
+    "questionListModal", "closeQuestionListModalBtn",
     "questionForm", "questionId", "questionYear", "questionType", "questionProblemType", "questionTitle",
     "questionPrompt", "questionMemo", "questionResetBtn", "questionFormMessage",
     "drawFilterType", "drawQuestionBtn", "sendDrawnToPracticeBtn",
     "drawQuestionMessage", "drawnQuestionResult",
-    "drawVoiceElapsed", "drawVoiceStatusText",
-    "drawAnswerStartBtn", "drawAnswerStopBtn", "drawVoiceTranscribeBtn", "drawAnswerResetBtn",
-    "drawVoiceLiveStt", "drawVoicePlayback", "drawVoiceMessage", "drawVoiceTranscript",
-    "questionFilterYear", "questionFilterType", "questionList",
+    "drawVoiceElapsed", "drawVoiceStatusText", "drawVoiceLevelMeter", "drawVoiceLevelBars",
+    "drawAnswerToggleBtn", "drawVoiceTranscribeBtn", "drawAnswerResetBtn",
+    "drawVoicePlayback", "drawVoiceMessage", "drawVoiceTranscript", "sendDrawnToAiBtn",
+    "questionFilterYear", "questionFilterType", "questionFilterProblemType",
+    "questionFilterDetailWrap", "questionFilterDetailLabel", "questionFilterDetail", "questionList",
     "templateForm", "templateId", "templateTitle", "templateCategory", "templateExamType", "templateTags",
     "templateContent", "templateMemo", "templateResetBtn", "templateFormMessage",
     "sendTemplateToAiBtn", "copyTemplateBtn", "templateActionMessage", "selectedTemplatePreview",
     "templateFilterCategory", "templateFilterExamType", "templateList",
+    "instantChecklistToggleBtn", "instantChecklistPanel", "instantChecklistCloseBtn",
     "prevMonthBtn", "nextMonthBtn", "calendarTitle", "calendarGrid",
     "calendarDateModal", "closeCalendarDateModalBtn", "calendarDateModalTitle", "calendarLinkedRecords",
     "authStatusText", "authForm", "authEmail", "authPassword",
@@ -118,8 +123,78 @@ function initializeApp() {
 }
 
 
+function setQuestionFormModalOpen(open) {
+  if (!els.questionFormModal) return;
+  els.questionFormModal.classList.toggle("hidden", !open);
+  els.questionFormModal.setAttribute("aria-hidden", open ? "false" : "true");
+}
+
+function setQuestionListModalOpen(open) {
+  if (!els.questionListModal) return;
+  els.questionListModal.classList.toggle("hidden", !open);
+  els.questionListModal.setAttribute("aria-hidden", open ? "false" : "true");
+  if (open) renderQuestionBank();
+}
+
+function syncQuestionDetailFilterOptions() {
+  const type = els.questionFilterType?.value || "";
+  const wrap = els.questionFilterDetailWrap;
+  const label = els.questionFilterDetailLabel;
+  const select = els.questionFilterDetail;
+  if (!wrap || !label || !select) return;
+
+  const previous = select.value;
+  let options = [];
+
+  if (type === "수업실연") {
+    label.textContent = "과목 필터";
+    options = ["", "국어", "수학", "사회", "과학"];
+  } else if (type === "심층면접") {
+    label.textContent = "문항 유형 필터";
+    options = ["", "구상형", "즉답형"];
+  } else if (type === "영어") {
+    label.textContent = "영어 유형 필터";
+    options = ["", "영어면접", "영어수업실연"];
+  }
+
+  if (!options.length) {
+    wrap.classList.add("hidden");
+    select.innerHTML = `<option value="">전체</option>`;
+    select.value = "";
+    return;
+  }
+
+  wrap.classList.remove("hidden");
+  select.innerHTML = options
+    .map((value) => `<option value="${value}">${value || "전체"}</option>`)
+    .join("");
+  select.value = options.includes(previous) ? previous : "";
+}
+
 function bindQuestionBank() {
   if (!els.questionForm || !window.QuestionBank) return;
+
+  els.openQuestionFormBtn?.addEventListener("click", () => {
+    setQuestionListModalOpen(false);
+    setQuestionFormModalOpen(true);
+  });
+
+  els.openQuestionListBtn?.addEventListener("click", () => {
+    setQuestionFormModalOpen(false);
+    syncQuestionDetailFilterOptions();
+    setQuestionListModalOpen(true);
+  });
+
+  els.closeQuestionFormModalBtn?.addEventListener("click", () => setQuestionFormModalOpen(false));
+  els.closeQuestionListModalBtn?.addEventListener("click", () => setQuestionListModalOpen(false));
+
+  els.questionFormModal?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-question-form-modal]")) setQuestionFormModalOpen(false);
+  });
+
+  els.questionListModal?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-question-list-modal]")) setQuestionListModalOpen(false);
+  });
 
   els.questionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -139,7 +214,7 @@ function bindQuestionBank() {
       problemType: els.questionProblemType.value,
       title: els.questionTitle.value,
       prompt: els.questionPrompt.value,
-      memo: els.questionMemo.value,
+      memo: els.questionMemo?.value || "",
       createdAt: existing?.createdAt,
       updatedAt: new Date().toISOString(),
     });
@@ -166,8 +241,14 @@ function bindQuestionBank() {
   });
 
   els.questionResetBtn.addEventListener("click", resetQuestionForm);
-  els.questionFilterYear.addEventListener("input", renderQuestionBank);
-  els.questionFilterType.addEventListener("change", renderQuestionBank);
+  els.questionFilterYear?.addEventListener("input", renderQuestionBank);
+  els.questionFilterType?.addEventListener("change", () => {
+    syncQuestionDetailFilterOptions();
+    renderQuestionBank();
+  });
+  els.questionFilterProblemType?.addEventListener("change", renderQuestionBank);
+  els.questionFilterDetail?.addEventListener("change", renderQuestionBank);
+  syncQuestionDetailFilterOptions();
 
   els.drawQuestionBtn.addEventListener("click", () => {
     const drawn = window.QuestionBank.pickRandomQuestion(state.app.questionBank, {
@@ -198,6 +279,34 @@ function bindQuestionBank() {
   });
 }
 
+function setDrawAnswerToggleUi(isRecording) {
+  if (!els.drawAnswerToggleBtn) return;
+  els.drawAnswerToggleBtn.dataset.recording = isRecording ? "true" : "false";
+  els.drawAnswerToggleBtn.textContent = isRecording ? "답변 중지" : "답변 시작";
+  els.drawAnswerToggleBtn.classList.toggle("primary-btn", !isRecording);
+  els.drawAnswerToggleBtn.classList.toggle("secondary-btn", isRecording);
+  els.drawVoiceLevelMeter?.classList.toggle("is-recording", Boolean(isRecording));
+}
+
+function updateDrawVoiceLevel(level) {
+  const bars = els.drawVoiceLevelBars?.querySelectorAll("span");
+  if (!bars?.length) return;
+
+  const clamped = Math.max(0, Math.min(1, Number(level) || 0));
+  const activeCount = Math.round(clamped * bars.length);
+
+  bars.forEach((bar, index) => {
+    const isActive = index < activeCount;
+    bar.classList.toggle("is-active", isActive);
+    bar.classList.toggle("is-hot", isActive && index >= bars.length - 3);
+  });
+
+  if (els.drawVoiceLevelMeter) {
+    els.drawVoiceLevelMeter.style.setProperty("--voice-level", clamped.toFixed(3));
+    els.drawVoiceLevelMeter.classList.toggle("is-live", clamped > 0.04);
+  }
+}
+
 async function resetDrawPracticeSession({ keepQuestion = false, quiet = false } = {}) {
   try {
     state.drawVoiceRecorder?.reset?.();
@@ -212,6 +321,8 @@ async function resetDrawPracticeSession({ keepQuestion = false, quiet = false } 
     els.drawVoicePlayback.removeAttribute("src");
     els.drawVoicePlayback.load();
   }
+  updateDrawVoiceLevel(0);
+  setDrawAnswerToggleUi(false);
   if (!keepQuestion) {
     state.drawnQuestion = null;
     window.QuestionBank?.renderDrawnQuestion(els.drawnQuestionResult, null);
@@ -220,7 +331,7 @@ async function resetDrawPracticeSession({ keepQuestion = false, quiet = false } 
 }
 
 function bindDrawPractice() {
-  if (!window.VoiceRecorder || !els.drawAnswerStartBtn) return;
+  if (!window.VoiceRecorder || !els.drawAnswerToggleBtn) return;
 
   state.drawVoiceRecorder = window.VoiceRecorder.createRecorderController({
     onStatus: (status) => {
@@ -230,6 +341,8 @@ function bindDrawPractice() {
         stopped: "녹음 완료",
       };
       if (els.drawVoiceStatusText) els.drawVoiceStatusText.textContent = labels[status] || "녹음 대기";
+      setDrawAnswerToggleUi(status === "recording");
+      if (status !== "recording") updateDrawVoiceLevel(0);
     },
     onTimer: (ms) => {
       state.drawVoiceDurationMs = ms;
@@ -237,13 +350,25 @@ function bindDrawPractice() {
         els.drawVoiceElapsed.textContent = window.VoiceRecorder.formatDuration(ms);
       }
     },
-    onLiveTranscript: (text, warning) => {
-      if (warning) showMessage(els.drawVoiceMessage, warning, "error");
-      if (text && els.drawVoiceTranscript) els.drawVoiceTranscript.value = text;
-    },
+    onLevel: updateDrawVoiceLevel,
   });
 
-  els.drawAnswerStartBtn.addEventListener("click", async () => {
+  els.drawAnswerToggleBtn.addEventListener("click", async () => {
+    const isRecording = els.drawAnswerToggleBtn.dataset.recording === "true";
+
+    if (isRecording) {
+      state.drawVoiceRecorder?.stop();
+      window.setTimeout(() => {
+        const audio = state.drawVoiceRecorder?.getAudio?.();
+        if (audio?.url && els.drawVoicePlayback) {
+          els.drawVoicePlayback.src = audio.url;
+        }
+      }, 120);
+      setDrawAnswerToggleUi(false);
+      showMessage(els.drawVoiceMessage, "답변을 중지했습니다. 텍스트 변환을 실행할 수 있습니다.", "success");
+      return;
+    }
+
     if (!state.drawnQuestion) {
       showMessage(els.drawQuestionMessage, "먼저 랜덤 출제를 해주세요.", "error");
       return;
@@ -251,26 +376,17 @@ function bindDrawPractice() {
 
     try {
       showMessage(els.drawVoiceMessage, "마이크 권한을 확인합니다...", "");
-      await state.drawVoiceRecorder.start({ liveStt: Boolean(els.drawVoiceLiveStt?.checked) });
+      await state.drawVoiceRecorder.start({ liveStt: false });
       if (els.drawVoicePlayback) {
         els.drawVoicePlayback.removeAttribute("src");
         els.drawVoicePlayback.load();
       }
+      setDrawAnswerToggleUi(true);
       showMessage(els.drawVoiceMessage, "답변 녹음을 시작했습니다.", "success");
     } catch (error) {
+      setDrawAnswerToggleUi(false);
       showMessage(els.drawVoiceMessage, error.message || "답변을 시작할 수 없습니다.", "error");
     }
-  });
-
-  els.drawAnswerStopBtn.addEventListener("click", () => {
-    state.drawVoiceRecorder?.stop();
-    window.setTimeout(() => {
-      const audio = state.drawVoiceRecorder?.getAudio?.();
-      if (audio?.url && els.drawVoicePlayback) {
-        els.drawVoicePlayback.src = audio.url;
-      }
-    }, 120);
-    showMessage(els.drawVoiceMessage, "답변을 중지했습니다. 텍스트 변환을 실행할 수 있습니다.", "success");
   });
 
   els.drawVoiceTranscribeBtn.addEventListener("click", async () => {
@@ -305,6 +421,23 @@ function bindDrawPractice() {
   els.drawAnswerResetBtn.addEventListener("click", () => {
     resetDrawPracticeSession({ keepQuestion: true });
   });
+
+  els.sendDrawnToAiBtn?.addEventListener("click", () => {
+    if (!state.drawnQuestion) {
+      showMessage(els.drawVoiceMessage, "먼저 문제를 출제해주세요.", "error");
+      return;
+    }
+
+    const answerText = String(els.drawVoiceTranscript?.value || "").trim();
+    if (!answerText) {
+      showMessage(els.drawVoiceMessage, "답변 텍스트가 비어 있습니다. 녹음 후 텍스트 변환을 해주세요.", "error");
+      return;
+    }
+
+    fillAiFromQuestion(state.drawnQuestion, answerText);
+    document.querySelector('[data-section="ai-feedback"]').click();
+    showMessage(els.drawVoiceMessage, "문제와 답변을 AI 첨삭으로 옮겼습니다.", "success");
+  });
 }
 
 function resetQuestionForm() {
@@ -325,16 +458,31 @@ function fillPracticeFromQuestion(question) {
   els.practiceMemo.value = question.prompt + (question.memo ? `\n\n[메모] ${question.memo}` : "");
 }
 
-function fillAiFromQuestion(question) {
+function fillAiFromQuestion(question, answerText = "") {
   if (els.aiExamType) els.aiExamType.value = question.type || "심층면접";
   if (els.aiQuestion) {
     els.aiQuestion.value = `${question.title}\n\n${question.prompt}`;
   }
-  if (els.aiAnswer) els.aiAnswer.value = "";
+  if (els.aiAnswer) els.aiAnswer.value = String(answerText || "");
+}
+
+function setInstantChecklistOpen(open) {
+  els.instantChecklistPanel?.classList.toggle("hidden", !open);
+  els.instantChecklistToggleBtn?.classList.toggle("is-active", open);
+  els.instantChecklistToggleBtn?.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 function bindAnswerTemplates() {
   if (!els.templateForm || !window.AnswerTemplates) return;
+
+  els.instantChecklistToggleBtn?.addEventListener("click", () => {
+    const isOpen = !els.instantChecklistPanel?.classList.contains("hidden");
+    setInstantChecklistOpen(!isOpen);
+  });
+
+  els.instantChecklistCloseBtn?.addEventListener("click", () => {
+    setInstantChecklistOpen(false);
+  });
 
   els.templateForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -443,8 +591,10 @@ function renderQuestionBank() {
   if (!window.QuestionBank || !els.questionList) return;
 
   const filtered = window.QuestionBank.filterQuestions(state.app.questionBank || [], {
-    year: els.questionFilterYear.value,
-    type: els.questionFilterType.value,
+    year: els.questionFilterYear?.value || "",
+    type: els.questionFilterType?.value || "",
+    problemType: els.questionFilterProblemType?.value || "",
+    detail: els.questionFilterDetail?.value || "",
   });
 
   window.QuestionBank.renderQuestionList(
@@ -1720,8 +1870,10 @@ document.addEventListener("click", (event) => {
     els.questionProblemType.value = question.problemType;
     els.questionTitle.value = question.title;
     els.questionPrompt.value = question.prompt;
-    els.questionMemo.value = question.memo || "";
+    if (els.questionMemo) els.questionMemo.value = question.memo || "";
     document.querySelector('[data-section="question-bank"]').click();
+    setQuestionListModalOpen(false);
+    setQuestionFormModalOpen(true);
     showMessage(els.questionFormMessage, "수정할 문제를 불러왔습니다.", "success");
   }
 
@@ -1731,6 +1883,7 @@ document.addEventListener("click", (event) => {
     state.drawnQuestion = question;
     window.QuestionBank.renderDrawnQuestion(els.drawnQuestionResult, question);
     resetDrawPracticeSession({ keepQuestion: true, quiet: true });
+    setQuestionListModalOpen(false);
     document.querySelector('[data-section="draw-practice"]').click();
     showMessage(els.drawQuestionMessage, "선택한 문제를 출제했습니다. 답변 시작을 눌러 연습하세요.", "success");
   }
