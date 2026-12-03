@@ -558,11 +558,6 @@ label {
   color: #1f3d24;
 }
 
-.support-account-hint {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
 .support-account-copy-message {
   margin: 0;
   font-size: 0.78rem;
@@ -679,6 +674,38 @@ label {
   .support-donate-layout {
     grid-template-columns: 1fr;
     justify-items: center;
+  }
+
+  .support-donate-qr-wrap {
+    width: 100%;
+    max-width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "qr account"
+      "msg msg";
+    align-items: center;
+    justify-items: stretch;
+    gap: 0.55rem 0.65rem;
+    text-align: left;
+  }
+
+  .support-account-copy {
+    grid-area: account;
+    width: 100%;
+    justify-items: end;
+    text-align: right;
+  }
+
+  .support-account-copy-message {
+    grid-area: msg;
+    text-align: center;
+  }
+
+  .support-donate-qr {
+    grid-area: qr;
+    width: 132px;
+    justify-self: start;
   }
 
   .support-feedback-board {
