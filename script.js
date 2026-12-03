@@ -133,7 +133,11 @@ function setQuestionListModalOpen(open) {
   if (!els.questionListModal) return;
   els.questionListModal.classList.toggle("hidden", !open);
   els.questionListModal.setAttribute("aria-hidden", open ? "false" : "true");
-  if (open) renderQuestionBank();
+  if (open) {
+    mergeBuiltinQuestions({ persist: true });
+    renderQuestionBank();
+    loadSharedQuestionsForEveryone({ quiet: true });
+  }
 }
 
 function syncQuestionDetailFilterOptions() {
@@ -614,8 +618,11 @@ function getDefaultStudyGoals() {
 }
 
 function normalizeQuestionBank(list) {
-  if (!Array.isArray(list) || !window.QuestionBank) return [];
-  const normalized = list.map((item) => window.QuestionBank.normalizeQuestion(item)).filter((item) => item.id && item.title);
+  const source = Array.isArray(list) ? list : [];
+  if (!window.QuestionBank) return source;
+  const normalized = source
+    .map((item) => window.QuestionBank.normalizeQuestion(item))
+    .filter((item) => item.id && item.title);
   if (!window.QuestionSeed) return normalized;
   return window.QuestionSeed.mergeSeedQuestions(normalized).questionBank;
 }
@@ -880,10 +887,39 @@ function resetToGuestState() {
   state.drawnQuestion = null;
   state.selectedTemplate = null;
   localStorage.removeItem(CLOUD_USER_KEY);
+  mergeBuiltinQuestions({ persist: false });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.app));
   localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state.timer));
   renderAll();
   syncTimerControlsFromPreset();
+  loadSharedQuestionsForEveryone({ quiet: true });
+}
+
+async function loadSharedQuestionsForEveryone({ quiet = true } = {}) {
+  if (!window.SupabaseSync?.isConfigured?.() || !window.SupabaseSync?.pullSharedQuestions) return [];
+
+  try {
+    const remoteQuestions = await window.SupabaseSync.pullSharedQuestions();
+    if (!Array.isArray(remoteQuestions) || !remoteQuestions.length) {
+      mergeBuiltinQuestions({ persist: true });
+      renderQuestionBank();
+      return [];
+    }
+
+    const byId = new Map((state.app.questionBank || []).map((item) => [item.id, item]));
+    remoteQuestions.forEach((item) => {
+      if (item?.id) byId.set(item.id, item);
+    });
+    state.app.questionBank = normalizeQuestionBank([...byId.values()]);
+    mergeBuiltinQuestions({ persist: true });
+    renderQuestionBank();
+    return remoteQuestions;
+  } catch (error) {
+    console.warn("공유 문제 불러오기 실패:", error?.message || error);
+    mergeBuiltinQuestions({ persist: true });
+    renderQuestionBank();
+    return [];
+  }
 }
 
 let cloudLoadPromise = null;
@@ -1060,6 +1096,8 @@ async function initializeCloudSync() {
     if (result.configured && result.user) {
       showMessage(els.authMessage, "세션 복구됨 · 내 데이터를 불러오는 중...", "");
       await loadUserCloudData({ quiet: false });
+    } else if (result.configured) {
+      await loadSharedQuestionsForEveryone({ quiet: true });
     } else if (!result.configured) {
       showMessage(els.authMessage, "", "");
     }
@@ -1070,14 +1108,24 @@ async function initializeCloudSync() {
 
   window.addEventListener("supabase-auth-changed", async (event) => {
     const user = event.detail?.user || null;
+    const authEvent = event.detail?.event || "";
     updateAuthUi(user, true);
 
     if (user) {
       await loadUserCloudData({ quiet: false });
-    } else {
+      return;
+    }
+
+    // 초기 세션(null)에서는 전체를 비우지 않고 시드/공유 문제만 유지
+    if (authEvent === "SIGNED_OUT") {
       resetToGuestState();
       showMessage(els.authMessage, "", "");
+      return;
     }
+
+    mergeBuiltinQuestions({ persist: true });
+    await loadSharedQuestionsForEveryone({ quiet: true });
+    renderAll();
   });
 
   window.addEventListener("supabase-sync-status", (event) => {

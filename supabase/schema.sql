@@ -152,13 +152,14 @@ for each row execute function public.set_updated_at();
 alter table public.questions enable row level security;
 
 -- 공유 기출문제 은행:
--- 로그인한 사용자는 전체 문제 조회 가능
--- 등록/수정/삭제는 본인 행만 가능
+-- 누구나(비로그인 포함) 전체 문제 조회 가능
+-- 등록/수정/삭제는 로그인 사용자 + 본인 행만 가능
 drop policy if exists "questions_select_own" on public.questions;
 drop policy if exists "questions_select_authenticated" on public.questions;
-create policy "questions_select_authenticated"
+drop policy if exists "questions_select_public" on public.questions;
+create policy "questions_select_public"
   on public.questions for select
-  to authenticated
+  to anon, authenticated
   using (true);
 
 drop policy if exists "questions_insert_own" on public.questions;
@@ -383,7 +384,8 @@ grant usage on schema public to anon, authenticated;
 
 grant select, insert, update, delete on table public.user_settings to authenticated;
 grant select, insert, update, delete on table public.practice_records to authenticated;
-grant select, insert, update, delete on table public.questions to authenticated;
+grant select on table public.questions to anon, authenticated;
+grant insert, update, delete on table public.questions to authenticated;
 grant select, insert, update, delete on table public.answer_templates to authenticated;
 grant select, insert, update, delete on table public.voice_notes to authenticated;
 grant select, insert, update, delete on table public.random_order_draws to authenticated;

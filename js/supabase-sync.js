@@ -87,10 +87,10 @@
     const { data } = await client.auth.getSession();
     currentUser = data.session?.user || null;
 
-    client.auth.onAuthStateChange((_event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       currentUser = session?.user || null;
       window.dispatchEvent(new CustomEvent("supabase-auth-changed", {
-        detail: { user: currentUser },
+        detail: { user: currentUser, event },
       }));
     });
 
@@ -225,12 +225,23 @@
   }
 
   async function fetchSharedQuestions() {
+    if (!client) throw new Error("Supabase 연결이 필요합니다.");
     const { data, error } = await client
       .from("questions")
       .select("*")
       .order("updated_at", { ascending: false });
     if (error) throwQueryError(error);
     return data || [];
+  }
+
+  async function pullSharedQuestions() {
+    if (!client) return [];
+    const rows = await fetchSharedQuestions();
+    return rows.map(mapQuestionFromDb);
+  }
+
+  function isConfigured() {
+    return Boolean(client);
   }
 
   function mapTemplateFromDb(row) {
@@ -643,10 +654,12 @@
     getUser,
     getUserDisplay,
     isReady,
+    isConfigured,
     signUp,
     signIn,
     signOut,
     pullCloudData,
+    pullSharedQuestions,
     pushCloudData,
     schedulePush,
     saveEntity,
